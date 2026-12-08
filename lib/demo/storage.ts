@@ -23,7 +23,7 @@ const persistedProductSchema = z.object({
   reorderThreshold: z.number().finite().min(0),
   expiryDate: z.string().max(20).nullable(),
   updatedAt: z.string().min(1).max(40),
-});
+}).strict();
 
 const persistedOperationSchema = z.object({
   id: z.string().min(1).max(100),
@@ -38,7 +38,7 @@ const persistedOperationSchema = z.object({
   reason: z.string().max(200),
   idempotencyKey: z.string().min(1).max(120),
   createdAt: z.string().min(1).max(40),
-});
+}).strict();
 
 const persistedPurchaseOrderSchema = z.object({
   id: z.string().min(1).max(100),
@@ -55,7 +55,7 @@ const persistedPurchaseOrderSchema = z.object({
   receiptIdempotencyKey: z.string().max(120).nullable(),
   createdAt: z.string().min(1).max(40),
   updatedAt: z.string().min(1).max(40),
-});
+}).strict();
 
 export interface DemoState {
   products: Product[];

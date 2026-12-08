@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useMemo, useRef } from "react";
 import Link from "next/link";
 import { X } from "lucide-react";
 import type { Product, StockOperation } from "@/domain/types";
@@ -13,6 +13,8 @@ import {
   ExpiryStatusBadge,
   StockStatusBadge,
 } from "@/components/ui/StatusBadge";
+import { useModalFocusTrap } from "@/lib/utils/useModalFocusTrap";
+import { formatCurrency } from "@/lib/utils/format";
 
 interface ProductDetailModalProps {
   product: Product | null;
@@ -27,21 +29,19 @@ export function ProductDetailModal({
   onClose,
   onEdit,
 }: ProductDetailModalProps) {
-  useEffect(() => {
-    if (!product) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [product, onClose]);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalFocusTrap(Boolean(product), dialogRef, onClose);
+
+  const productOps = useMemo(
+    () => (product ? operations.filter((op) => op.productId === product.id) : []),
+    [product, operations]
+  );
 
   if (!product) return null;
 
   const todayStr = getLocalDateString();
   const stockStatus = getStockStatus(product);
   const expiryStatus = getExpiryStatus(product.expiryDate, todayStr);
-  const productOps = operations.filter((op) => op.productId === product.id);
   const unitMargin = product.sellingPrice - product.purchaseCost;
   const stockValue = product.currentStock * product.purchaseCost;
 
@@ -52,18 +52,22 @@ export function ProductDetailModal({
       aria-modal="true"
       aria-labelledby="detail-modal-title"
     >
-      <div className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-xl overflow-hidden my-auto">
+      <div
+        ref={dialogRef}
+        className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-xl overflow-hidden my-auto"
+      >
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
           <div>
             <h2 id="detail-modal-title" className="text-lg font-semibold text-slate-900">
               {product.name}
             </h2>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-600">
               {product.sku} · {product.category}
             </p>
           </div>
           <button
             type="button"
+            autoFocus
             onClick={onClose}
             aria-label="Close product details"
             className="p-1.5 rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
@@ -80,43 +84,43 @@ export function ProductDetailModal({
 
           <dl className="grid grid-cols-2 sm:grid-cols-3 gap-4 p-4 rounded-lg bg-slate-50 border border-slate-200 text-xs">
             <div>
-              <dt className="text-slate-500">Current Stock</dt>
+              <dt className="text-slate-600">Current Stock</dt>
               <dd className="font-bold text-slate-900 text-sm tabular-nums mt-0.5">
                 {product.currentStock} {product.unit}
               </dd>
             </div>
             <div>
-              <dt className="text-slate-500">Reorder Threshold</dt>
+              <dt className="text-slate-600">Reorder Threshold</dt>
               <dd className="font-semibold text-slate-800 text-sm tabular-nums mt-0.5">
                 {product.reorderThreshold} {product.unit}
               </dd>
             </div>
             <div>
-              <dt className="text-slate-500">Stock Valuation</dt>
+              <dt className="text-slate-600">Stock Valuation</dt>
               <dd className="font-semibold text-slate-800 text-sm tabular-nums mt-0.5">
-                ₹{stockValue.toFixed(2)}
+                {formatCurrency(stockValue)}
               </dd>
             </div>
             <div>
-              <dt className="text-slate-500">Purchase Cost</dt>
+              <dt className="text-slate-600">Purchase Cost</dt>
               <dd className="font-medium text-slate-800 tabular-nums mt-0.5">
-                ₹{product.purchaseCost.toFixed(2)}
+                {formatCurrency(product.purchaseCost)}
               </dd>
             </div>
             <div>
-              <dt className="text-slate-500">Selling Price</dt>
+              <dt className="text-slate-600">Selling Price</dt>
               <dd className="font-medium text-slate-800 tabular-nums mt-0.5">
-                ₹{product.sellingPrice.toFixed(2)}
+                {formatCurrency(product.sellingPrice)}
               </dd>
             </div>
             <div>
-              <dt className="text-slate-500">Unit Margin</dt>
+              <dt className="text-slate-600">Unit Margin</dt>
               <dd
                 className={`font-semibold tabular-nums mt-0.5 ${
                   unitMargin >= 0 ? "text-emerald-700" : "text-red-700"
                 }`}
               >
-                ₹{unitMargin.toFixed(2)}
+                {formatCurrency(unitMargin)}
               </dd>
             </div>
           </dl>

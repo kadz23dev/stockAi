@@ -12,6 +12,9 @@ import {
 import { isDiscreteUnit } from "@/lib/validation/schemas";
 import { useInventory } from "@/components/providers/InventoryProvider";
 import { StockStatusBadge } from "@/components/ui/StatusBadge";
+import { downloadCsvFile } from "@/lib/utils/download";
+
+const OPS_PAGE_SIZE = 20;
 
 function createKey(): string {
   return `op_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
@@ -281,13 +284,7 @@ export default function StockOperationsPage() {
                 disabled={operations.length === 0}
                 onClick={() => {
                   const csv = operationsToCsv(operations);
-                  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-                  const url = URL.createObjectURL(blob);
-                  const a = document.createElement("a");
-                  a.href = url;
-                  a.download = `stockmind-operations-${todayStr}.csv`;
-                  a.click();
-                  URL.revokeObjectURL(url);
+                  downloadCsvFile(`stockmind-operations-${todayStr}.csv`, csv);
                 }}
                 className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
               >
@@ -310,6 +307,9 @@ export default function StockOperationsPage() {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
+                <caption className="sr-only">
+                  Stock operation audit history showing additions, sales, and adjustments
+                </caption>
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 uppercase tracking-wider">
                     <th scope="col" className="py-3 px-4">Product</th>
@@ -320,7 +320,7 @@ export default function StockOperationsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
-                  {operations.map((op) => (
+                  {operations.slice(0, OPS_PAGE_SIZE).map((op) => (
                     <tr key={op.id} className="hover:bg-slate-50/70">
                       <td className="py-3 px-4">
                         <div className="font-medium text-slate-900">

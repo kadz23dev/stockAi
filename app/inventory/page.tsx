@@ -16,11 +16,16 @@ import {
 } from "@/components/ui/StatusBadge";
 import { ProductFormModal } from "@/components/inventory/ProductFormModal";
 import { ProductDetailModal } from "@/components/inventory/ProductDetailModal";
+import { downloadCsvFile } from "@/lib/utils/download";
+import { formatCurrency } from "@/lib/utils/format";
+
+const PAGE_SIZE = 25;
 
 export default function InventoryPage() {
   const { products, operations, isHydrated } = useInventory();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | StockStatus>("all");
+  const [page, setPage] = useState(1);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [detailProduct, setDetailProduct] = useState<Product | null>(null);
@@ -42,6 +47,14 @@ export default function InventoryPage() {
     });
   }, [products, search, statusFilter]);
 
+  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pagedProducts = useMemo(
+    () =>
+      filteredProducts.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE),
+    [filteredProducts, safePage]
+  );
+
   const openAdd = () => {
     setEditingProduct(null);
     setModalOpen(true);
@@ -54,13 +67,7 @@ export default function InventoryPage() {
 
   const handleExportCsv = () => {
     const csv = productsToCsv(filteredProducts, todayStr);
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `stockmind-inventory-${todayStr}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadCsvFile(`stockmind-inventory-${todayStr}.csv`, csv);
   };
 
   if (!isHydrated) {
@@ -188,6 +195,9 @@ export default function InventoryPage() {
           {/* Desktop Table */}
           <div className="hidden md:block bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
             <table className="w-full text-left border-collapse">
+              <caption className="sr-only">
+                Store inventory catalog with stock levels, thresholds, expiry, and pricing
+              </caption>
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 uppercase tracking-wider">
                   <th scope="col" className="py-3.5 px-4">Product / SKU</th>
@@ -201,7 +211,7 @@ export default function InventoryPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
-                {filteredProducts.map((p) => {
+                {pagedProducts.map((p) => {
                   const stockStatus = getStockStatus(p);
                   const expiryStatus = getExpiryStatus(p.expiryDate, todayStr);
                   return (
@@ -227,9 +237,9 @@ export default function InventoryPage() {
                         />
                       </td>
                       <td className="py-3.5 px-4 text-right tabular-nums text-slate-700">
-                        <div>₹{p.purchaseCost.toFixed(2)}</div>
-                        <div className="text-xs text-slate-500">
-                          Sell: ₹{p.sellingPrice.toFixed(2)}
+                        <div>{formatCurrency(p.purchaseCost)}</div>
+                        <div className="text-xs text-slate-600">
+                          Sell: {formatCurrency(p.sellingPrice)}
                         </div>
                       </td>
                       <td className="py-3.5 px-4 text-right">
@@ -263,7 +273,7 @@ export default function InventoryPage() {
 
           {/* Mobile Card List */}
           <div className="md:hidden space-y-3">
-            {filteredProducts.map((p) => {
+            {pagedProducts.map((p) => {
               const stockStatus = getStockStatus(p);
               const expiryStatus = getExpiryStatus(p.expiryDate, todayStr);
               return (
@@ -332,6 +342,35 @@ export default function InventoryPage() {
               );
             })}
           </div>
+
+          {totalPages > 1 && (
+            <nav
+              aria-label="Inventory pagination"
+              className="flex items-center justify-between bg-white border border-slate-200 rounded-xl px-4 py-3 text-xs text-slate-700"
+            >
+              <span>
+                Page {safePage} of {totalPages} ({filteredProducts.length} items)
+              </span>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={safePage <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="px-3 py-1.5 rounded-md border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-50"
+                >
+                  Previous
+                </button>
+                <button
+                  type="button"
+                  disabled={safePage >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  className="px-3 py-1.5 rounded-md border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-50"
+                >
+                  Next
+                </button>
+              </div>
+            </nav>
+          )}
         </>
       )}
 

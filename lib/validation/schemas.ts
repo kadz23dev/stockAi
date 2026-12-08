@@ -67,6 +67,7 @@ export const productInputSchema = z
         "Expiry date must be in YYYY-MM-DD format."
       ),
   })
+  .strict()
   .superRefine((data, ctx) => {
     if (!hasValidPrecision(data.currentStock, data.unit)) {
       ctx.addIssue({

@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { ALL_UNITS, type Product, type UnitType } from "@/domain/types";
 import { useInventory } from "@/components/providers/InventoryProvider";
+import { useModalFocusTrap } from "@/lib/utils/useModalFocusTrap";
 
 interface ProductFormModalProps {
   isOpen: boolean;
@@ -32,6 +33,9 @@ export function ProductFormModal({
 
   const [formError, setFormError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useModalFocusTrap(isOpen, dialogRef, onClose);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -59,15 +63,6 @@ export function ProductFormModal({
       setExpiryDate("");
     }
   }, [isOpen, editingProduct]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -116,7 +111,10 @@ export function ProductFormModal({
       aria-modal="true"
       aria-labelledby="product-modal-title"
     >
-      <div className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-lg overflow-hidden my-auto">
+      <div
+        ref={dialogRef}
+        className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-lg overflow-hidden my-auto"
+      >
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
           <h2 id="product-modal-title" className="text-lg font-semibold text-slate-900">
             {editingProduct ? "Edit Product" : "Add New Product"}

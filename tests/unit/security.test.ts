@@ -16,7 +16,44 @@ describe("Security configuration & hardening", () => {
     expect(byKey.get("X-Frame-Options")).toBe("DENY");
     expect(byKey.get("Referrer-Policy")).toBe("strict-origin-when-cross-origin");
     expect(byKey.get("Permissions-Policy")).toContain("camera=()");
+    expect(byKey.get("Strict-Transport-Security")).toContain("max-age=31536000");
     expect(byKey.get("Content-Security-Policy")).toContain("frame-ancestors 'none'");
+  });
+
+  it("rejects unexpected or injected keys on strict product and storage schemas", () => {
+    const injectedInput = productInputSchema.safeParse({
+      name: "Milk",
+      sku: "MILK-01",
+      category: "Dairy",
+      unit: "bottle",
+      sellingPrice: 30,
+      purchaseCost: 20,
+      currentStock: 5,
+      reorderThreshold: 2,
+      injectedAdminFlag: true,
+    });
+    expect(injectedInput.success).toBe(false);
+
+    const injectedStorage = parseDemoStatePayload(
+      [
+        {
+          id: "id-1",
+          name: "Item",
+          sku: "SKU-1",
+          category: "Dairy",
+          unit: "piece",
+          sellingPrice: 10,
+          purchaseCost: 5,
+          currentStock: 1,
+          reorderThreshold: 1,
+          expiryDate: null,
+          updatedAt: "2026-12-08T00:00:00Z",
+          evilExtraField: "payload",
+        },
+      ],
+      []
+    );
+    expect(injectedStorage).toBeNull();
   });
 
   it("rejects oversized localStorage collections to prevent DoS", () => {

@@ -476,4 +476,62 @@ describe("Purchase order lifecycle & receiving", () => {
     });
     expect(res.ok).toBe(false);
   });
+
+  it("cancels draft/ordered POs and blocks cancelling a received PO", () => {
+    const products = [makeProduct({ id: "p1", currentStock: 5, unit: "bottle" })];
+    const created = createPurchaseOrderRecord(products, [], [], {
+      supplierName: "Fresh Dairy Co",
+      productId: "p1",
+      quantityOrdered: 5,
+      unitCost: 24,
+      expectedDeliveryDate: "2026-12-12",
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    const cancelled = transitionPurchaseOrderStatus(
+      created.products,
+      created.operations,
+      created.purchaseOrders,
+      created.purchaseOrder.id,
+      "cancelled"
+    );
+    expect(cancelled.ok).toBe(true);
+    if (!cancelled.ok) return;
+    expect(cancelled.purchaseOrder.status).toBe("cancelled");
+
+    // Cannot mark a cancelled PO as ordered
+    const reorder = transitionPurchaseOrderStatus(
+      cancelled.products,
+      cancelled.operations,
+      cancelled.purchaseOrders,
+      cancelled.purchaseOrder.id,
+      "ordered"
+    );
+    expect(reorder.ok).toBe(false);
+  });
+
+  it("does not flag overstock when only 6 distinct sales days exist (boundary)", () => {
+    const products = [
+      makeProduct({ id: "slow", currentStock: 500, reorderThreshold: 5, expiryDate: null }),
+    ];
+    const ops: StockOperation[] = Array.from({ length: 6 }, (_, i) => ({
+      id: `op-${i}`,
+      productId: "slow",
+      productName: "Whole Milk 500ml",
+      productSku: "DAIRY-001",
+      unit: "bottle",
+      type: "sale",
+      quantityDelta: -1,
+      previousStock: 506 - i,
+      newStock: 505 - i,
+      reason: "Sale",
+      idempotencyKey: `k-b-${i}`,
+      createdAt: `2026-12-0${i + 1}T10:00:00Z`,
+    }));
+
+    const report = computeIntelligenceReport(products, ops, TODAY);
+    expect(report.hasSufficientSalesData).toBe(false);
+    expect(report.overstockAlerts).toHaveLength(0);
+  });
 });
