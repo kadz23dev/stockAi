@@ -4,6 +4,8 @@ import React, { useMemo, useState } from "react";
 import { ClipboardCheck, PlusCircle, Send, XCircle } from "lucide-react";
 import { getLocalDateString } from "@/domain/inventory/calculations";
 import { useInventory } from "@/components/providers/InventoryProvider";
+import { FeedbackBanner } from "@/components/ui/FeedbackBanner";
+import { LoadingSkeleton } from "@/components/ui/LoadingSkeleton";
 import type { PurchaseOrderStatus } from "@/domain/types";
 
 function StatusPill({ status }: { status: PurchaseOrderStatus }) {
@@ -76,12 +78,7 @@ export default function PurchaseOrdersPage() {
   };
 
   if (!isHydrated) {
-    return (
-      <div className="space-y-4" aria-busy="true" aria-label="Loading purchase orders">
-        <div className="h-8 w-52 bg-slate-200 rounded animate-pulse" />
-        <div className="h-64 bg-white border border-slate-200 rounded-xl animate-pulse" />
-      </div>
-    );
+    return <LoadingSkeleton label="Loading purchase orders" />;
   }
 
   return (
@@ -96,16 +93,11 @@ export default function PurchaseOrdersPage() {
       </div>
 
       {feedback && (
-        <div
-          role={feedback.ok ? "status" : "alert"}
-          className={`p-3.5 rounded-lg border text-sm font-medium ${
-            feedback.ok
-              ? "bg-emerald-50 border-emerald-200 text-emerald-900"
-              : "bg-red-50 border-red-200 text-red-900"
-          }`}
-        >
-          {feedback.message}
-        </div>
+        <FeedbackBanner
+          ok={feedback.ok}
+          message={feedback.message}
+          onDismiss={() => setFeedback(null)}
+        />
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">

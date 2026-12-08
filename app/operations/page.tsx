@@ -12,6 +12,8 @@ import {
 import { isDiscreteUnit } from "@/lib/validation/schemas";
 import { useInventory } from "@/components/providers/InventoryProvider";
 import { StockStatusBadge } from "@/components/ui/StatusBadge";
+import { FeedbackBanner } from "@/components/ui/FeedbackBanner";
+import { LoadingSkeleton } from "@/components/ui/LoadingSkeleton";
 import { downloadCsvFile } from "@/lib/utils/download";
 
 const OPS_PAGE_SIZE = 20;
@@ -72,12 +74,7 @@ export default function StockOperationsPage() {
   };
 
   if (!isHydrated) {
-    return (
-      <div className="space-y-4" aria-busy="true" aria-label="Loading stock operations">
-        <div className="h-8 w-52 bg-slate-200 rounded animate-pulse" />
-        <div className="h-72 bg-white border border-slate-200 rounded-xl animate-pulse" />
-      </div>
-    );
+    return <LoadingSkeleton label="Loading stock operations" />;
   }
 
   return (
@@ -129,16 +126,7 @@ export default function StockOperationsPage() {
           </div>
 
           {feedback && (
-            <div
-              role={feedback.ok ? "status" : "alert"}
-              className={`p-3.5 rounded-lg border text-xs font-medium ${
-                feedback.ok
-                  ? "bg-emerald-50 border-emerald-200 text-emerald-900"
-                  : "bg-red-50 border-red-200 text-red-900"
-              }`}
-            >
-              {feedback.message}
-            </div>
+            <FeedbackBanner ok={feedback.ok} message={feedback.message} />
           )}
 
           {products.length === 0 ? (

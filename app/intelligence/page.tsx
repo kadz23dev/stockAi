@@ -4,6 +4,7 @@ import React, { useMemo } from "react";
 import Link from "next/link";
 import { AlertTriangle, Clock, Info, CheckCircle2 } from "lucide-react";
 import { useInventory } from "@/components/providers/InventoryProvider";
+import { LoadingSkeleton } from "@/components/ui/LoadingSkeleton";
 import {
   computeIntelligenceReport,
   getLocalDateString,
@@ -18,12 +19,7 @@ export default function IntelligencePage() {
   );
 
   if (!isHydrated) {
-    return (
-      <div className="space-y-4" aria-busy="true" aria-label="Loading intelligence">
-        <div className="h-8 w-52 bg-slate-200 rounded animate-pulse" />
-        <div className="h-64 bg-white border border-slate-200 rounded-xl animate-pulse" />
-      </div>
-    );
+    return <LoadingSkeleton label="Loading intelligence" />;
   }
 
   return (

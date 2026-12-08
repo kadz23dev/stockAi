@@ -16,6 +16,8 @@ import {
 } from "@/components/ui/StatusBadge";
 import { ProductFormModal } from "@/components/inventory/ProductFormModal";
 import { ProductDetailModal } from "@/components/inventory/ProductDetailModal";
+import { FeedbackBanner } from "@/components/ui/FeedbackBanner";
+import { LoadingSkeleton } from "@/components/ui/LoadingSkeleton";
 import { downloadCsvFile } from "@/lib/utils/download";
 import { formatCurrency } from "@/lib/utils/format";
 
@@ -71,12 +73,7 @@ export default function InventoryPage() {
   };
 
   if (!isHydrated) {
-    return (
-      <div className="space-y-4" aria-busy="true" aria-label="Loading inventory">
-        <div className="h-8 w-48 bg-slate-200 rounded animate-pulse" />
-        <div className="h-64 bg-white border border-slate-200 rounded-xl animate-pulse" />
-      </div>
-    );
+    return <LoadingSkeleton label="Loading inventory" />;
   }
 
   return (
@@ -112,19 +109,11 @@ export default function InventoryPage() {
       </div>
 
       {bannerMessage && (
-        <div
-          role="status"
-          className="p-3.5 rounded-lg bg-emerald-50 border border-emerald-200 text-sm font-medium text-emerald-900 flex items-center justify-between"
-        >
-          <span>{bannerMessage}</span>
-          <button
-            type="button"
-            onClick={() => setBannerMessage(null)}
-            className="text-xs underline ml-4"
-          >
-            Dismiss
-          </button>
-        </div>
+        <FeedbackBanner
+          ok={true}
+          message={bannerMessage}
+          onDismiss={() => setBannerMessage(null)}
+        />
       )}
 
       {/* Search and Filter Controls */}
