@@ -35,7 +35,7 @@ export function ExpiryStatusBadge({
   expiryDate: string | null;
 }) {
   if (status === "none" || !expiryDate) {
-    return <span className="text-xs text-slate-500">No expiry</span>;
+    return <span className="text-xs text-slate-600">No expiry</span>;
   }
   if (status === "expired") {
     return (

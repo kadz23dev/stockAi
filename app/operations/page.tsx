@@ -1,12 +1,13 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { PlusCircle, ShoppingCart, SlidersHorizontal, History } from "lucide-react";
+import { PlusCircle, ShoppingCart, SlidersHorizontal, History, Download } from "lucide-react";
 import type { StockOperationType } from "@/domain/types";
 import {
   getExpiryStatus,
   getLocalDateString,
   getStockStatus,
+  operationsToCsv,
 } from "@/domain/inventory/calculations";
 import { isDiscreteUnit } from "@/lib/validation/schemas";
 import { useInventory } from "@/components/providers/InventoryProvider";
@@ -267,13 +268,33 @@ export default function StockOperationsPage() {
 
         {/* Operation History */}
         <section className="lg:col-span-7 bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-          <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+          <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-2">
             <h2 className="text-base font-semibold text-slate-900">
               Operation History
             </h2>
-            <span className="text-xs text-slate-500 tabular-nums">
-              {operations.length} recorded
-            </span>
+            <div className="flex items-center gap-3">
+              <span className="text-xs text-slate-600 tabular-nums">
+                {operations.length} recorded
+              </span>
+              <button
+                type="button"
+                disabled={operations.length === 0}
+                onClick={() => {
+                  const csv = operationsToCsv(operations);
+                  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement("a");
+                  a.href = url;
+                  a.download = `stockmind-operations-${todayStr}.csv`;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                }}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              >
+                <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                Export CSV
+              </button>
+            </div>
           </div>
 
           {operations.length === 0 ? (

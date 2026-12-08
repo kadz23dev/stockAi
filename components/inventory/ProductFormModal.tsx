@@ -149,6 +149,7 @@ export function ProductFormModal({
               <input
                 id="prod-name"
                 type="text"
+                autoFocus
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 aria-invalid={Boolean(fieldErrors.name)}
