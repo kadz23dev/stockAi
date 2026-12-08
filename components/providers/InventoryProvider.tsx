@@ -80,6 +80,24 @@ function extractFieldErrors(
   return fieldErrors;
 }
 
+function parseWithSchema<T>(
+  schema: { safeParse: (v: unknown) => { success: true; data: T } | { success: false; error: { issues: Array<{ path: (string | number)[]; message: string }> } } },
+  raw: unknown
+): { ok: true; data: T } | { ok: false; error: ActionResult } {
+  const parsed = schema.safeParse(raw);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: {
+        ok: false,
+        message: "Please fix the highlighted fields.",
+        fieldErrors: extractFieldErrors(parsed.error.issues),
+      },
+    };
+  }
+  return { ok: true, data: parsed.data };
+}
+
 export function InventoryProvider({ children }: { children: React.ReactNode }) {
   const [products, setProducts] = useState<Product[]>([]);
   const [operations, setOperations] = useState<StockOperation[]>([]);
@@ -163,14 +181,8 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
   };
 
   const addProduct = (raw: unknown): ActionResult => {
-    const parsed = productInputSchema.safeParse(raw);
-    if (!parsed.success) {
-      return {
-        ok: false,
-        message: "Please fix the highlighted fields.",
-        fieldErrors: extractFieldErrors(parsed.error.issues),
-      };
-    }
+    const parsed = parseWithSchema(productInputSchema, raw);
+    if (!parsed.ok) return parsed.error;
 
     const res = createProductRecord(products, operations, parsed.data);
     if (!res.ok) {
@@ -182,14 +194,8 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
   };
 
   const updateProduct = (id: string, raw: unknown): ActionResult => {
-    const parsed = productInputSchema.safeParse(raw);
-    if (!parsed.success) {
-      return {
-        ok: false,
-        message: "Please fix the highlighted fields.",
-        fieldErrors: extractFieldErrors(parsed.error.issues),
-      };
-    }
+    const parsed = parseWithSchema(productInputSchema, raw);
+    if (!parsed.ok) return parsed.error;
 
     const res = updateProductRecord(products, operations, id, parsed.data);
     if (!res.ok) {
@@ -207,14 +213,8 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
     reason: string;
     idempotencyKey: string;
   }): ActionResult => {
-    const parsed = stockOperationInputSchema.safeParse(raw);
-    if (!parsed.success) {
-      return {
-        ok: false,
-        message: "Please fix the highlighted fields.",
-        fieldErrors: extractFieldErrors(parsed.error.issues),
-      };
-    }
+    const parsed = parseWithSchema(stockOperationInputSchema, raw);
+    if (!parsed.ok) return parsed.error;
 
     const res = applyStockOperation(products, operations, parsed.data);
     if (!res.ok) {
@@ -243,14 +243,8 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
   };
 
   const createPurchaseOrder = (raw: unknown): ActionResult => {
-    const parsed = purchaseOrderInputSchema.safeParse(raw);
-    if (!parsed.success) {
-      return {
-        ok: false,
-        message: "Please fix the highlighted fields.",
-        fieldErrors: extractFieldErrors(parsed.error.issues),
-      };
-    }
+    const parsed = parseWithSchema(purchaseOrderInputSchema, raw);
+    if (!parsed.ok) return parsed.error;
 
     const res = createPurchaseOrderRecord(
       products,

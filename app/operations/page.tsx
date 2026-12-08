@@ -1,22 +1,19 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { PlusCircle, ShoppingCart, SlidersHorizontal, History, Download } from "lucide-react";
+import { PlusCircle, ShoppingCart, SlidersHorizontal } from "lucide-react";
 import type { StockOperationType } from "@/domain/types";
 import {
   getExpiryStatus,
   getLocalDateString,
   getStockStatus,
-  operationsToCsv,
 } from "@/domain/inventory/calculations";
 import { isDiscreteUnit } from "@/lib/validation/schemas";
 import { useInventory } from "@/components/providers/InventoryProvider";
 import { StockStatusBadge } from "@/components/ui/StatusBadge";
 import { FeedbackBanner } from "@/components/ui/FeedbackBanner";
 import { LoadingSkeleton } from "@/components/ui/LoadingSkeleton";
-import { downloadCsvFile } from "@/lib/utils/download";
-
-const OPS_PAGE_SIZE = 20;
+import { OperationHistoryTable } from "@/components/operations/OperationHistoryTable";
 
 function createKey(): string {
   return `op_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
@@ -25,17 +22,14 @@ function createKey(): string {
 export default function StockOperationsPage() {
   const { products, operations, isHydrated, runStockOperation } = useInventory();
 
-  const [selectedProductId, setSelectedProductId] = useState<string>("");
+  const [selectedProductId, setSelectedProductId] = useState("");
   const [opType, setOpType] = useState<StockOperationType>("sale");
-  const [quantity, setQuantity] = useState<string>("1");
-  const [reason, setReason] = useState<string>("");
+  const [quantity, setQuantity] = useState("1");
+  const [reason, setReason] = useState("");
   const [idempotencyKey, setIdempotencyKey] = useState<string>(createKey);
   const [submitting, setSubmitting] = useState(false);
 
-  const [feedback, setFeedback] = useState<{
-    ok: boolean;
-    message: string;
-  } | null>(null);
+  const [feedback, setFeedback] = useState<{ ok: boolean; message: string } | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   const effectiveProductId = selectedProductId || products[0]?.id || "";
@@ -89,9 +83,12 @@ export default function StockOperationsPage() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Operation Form */}
         <section className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-6 shadow-sm space-y-5">
-          <div className="flex rounded-lg border border-slate-200 p-1 bg-slate-50" role="group" aria-label="Operation type">
+          <div
+            className="flex rounded-lg border border-slate-200 p-1 bg-slate-50"
+            role="group"
+            aria-label="Operation type"
+          >
             {(
               [
                 { id: "sale", label: "Record Sale", icon: ShoppingCart },
@@ -125,9 +122,7 @@ export default function StockOperationsPage() {
             })}
           </div>
 
-          {feedback && (
-            <FeedbackBanner ok={feedback.ok} message={feedback.message} />
-          )}
+          {feedback && <FeedbackBanner ok={feedback.ok} message={feedback.message} />}
 
           {products.length === 0 ? (
             <p className="text-sm text-slate-600">
@@ -168,11 +163,11 @@ export default function StockOperationsPage() {
               {selectedProduct && (
                 <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between gap-2 text-xs">
                   <div>
-                    <span className="text-slate-500 block">Available Stock</span>
+                    <span className="text-slate-600 block">Available Stock</span>
                     <span className="font-bold text-slate-900 tabular-nums text-sm">
                       {selectedProduct.currentStock} {selectedProduct.unit}
                     </span>
-                    <span className="text-slate-500 block mt-0.5">
+                    <span className="text-slate-600 block mt-0.5">
                       {isDiscreteUnit(selectedProduct.unit)
                         ? "Integer quantities only"
                         : "Up to 3 decimal places"}
@@ -257,93 +252,7 @@ export default function StockOperationsPage() {
           )}
         </section>
 
-        {/* Operation History */}
-        <section className="lg:col-span-7 bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-          <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-2">
-            <h2 className="text-base font-semibold text-slate-900">
-              Operation History
-            </h2>
-            <div className="flex items-center gap-3">
-              <span className="text-xs text-slate-600 tabular-nums">
-                {operations.length} recorded
-              </span>
-              <button
-                type="button"
-                disabled={operations.length === 0}
-                onClick={() => {
-                  const csv = operationsToCsv(operations);
-                  downloadCsvFile(`stockmind-operations-${todayStr}.csv`, csv);
-                }}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-              >
-                <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                Export CSV
-              </button>
-            </div>
-          </div>
-
-          {operations.length === 0 ? (
-            <div className="p-10 text-center">
-              <History className="w-9 h-9 text-slate-400 mx-auto mb-2" aria-hidden="true" />
-              <p className="text-sm font-medium text-slate-800">
-                No operations recorded yet
-              </p>
-              <p className="text-xs text-slate-500 mt-1">
-                Every sale, stock addition, and adjustment appears here with full audit details.
-              </p>
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <caption className="sr-only">
-                  Stock operation audit history showing additions, sales, and adjustments
-                </caption>
-                <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 uppercase tracking-wider">
-                    <th scope="col" className="py-3 px-4">Product</th>
-                    <th scope="col" className="py-3 px-4">Type</th>
-                    <th scope="col" className="py-3 px-4 text-right">Change</th>
-                    <th scope="col" className="py-3 px-4 text-right">Stock</th>
-                    <th scope="col" className="py-3 px-4">Reason</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
-                  {operations.slice(0, OPS_PAGE_SIZE).map((op) => (
-                    <tr key={op.id} className="hover:bg-slate-50/70">
-                      <td className="py-3 px-4">
-                        <div className="font-medium text-slate-900">
-                          {op.productName}
-                        </div>
-                        <div className="text-xs text-slate-500">
-                          {new Date(op.createdAt).toLocaleString()}
-                        </div>
-                      </td>
-                      <td className="py-3 px-4">
-                        <span className="inline-flex px-2 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-800 uppercase">
-                          {op.type}
-                        </span>
-                      </td>
-                      <td
-                        className={`py-3 px-4 text-right font-semibold tabular-nums ${
-                          op.quantityDelta > 0 ? "text-emerald-700" : "text-red-700"
-                        }`}
-                      >
-                        {op.quantityDelta > 0
-                          ? `+${op.quantityDelta}`
-                          : op.quantityDelta}{" "}
-                        {op.unit}
-                      </td>
-                      <td className="py-3 px-4 text-right tabular-nums text-slate-700">
-                        {op.previousStock} → <strong>{op.newStock}</strong>
-                      </td>
-                      <td className="py-3 px-4 text-slate-600">{op.reason}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
+        <OperationHistoryTable operations={operations} todayStr={todayStr} />
       </div>
     </div>
   );

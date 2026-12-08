@@ -2,16 +2,7 @@
 
 import React, { useMemo } from "react";
 import Link from "next/link";
-import {
-  Package,
-  Boxes,
-  AlertTriangle,
-  Clock,
-  ArrowRight,
-  IndianRupee,
-  History,
-  Sparkles,
-} from "lucide-react";
+import { ArrowRight, History, Sparkles } from "lucide-react";
 import { useInventory } from "@/components/providers/InventoryProvider";
 import {
   computeDashboardMetrics,
@@ -19,7 +10,7 @@ import {
   getLocalDateString,
 } from "@/domain/inventory/calculations";
 import { LoadingSkeleton } from "@/components/ui/LoadingSkeleton";
-import { formatCurrency } from "@/lib/utils/format";
+import { DashboardKpiGrid } from "@/components/dashboard/DashboardKpiGrid";
 
 export default function DashboardPage() {
   const { products, operations, isHydrated } = useInventory();
@@ -36,9 +27,6 @@ export default function DashboardPage() {
   if (!isHydrated) {
     return <LoadingSkeleton label="Loading dashboard" />;
   }
-
-  const expiringOrExpiredCount =
-    metrics.expiringSoonCount + metrics.expiringTodayCount + metrics.expiredCount;
 
   return (
     <div className="space-y-6">
@@ -68,63 +56,8 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* KPI Cards */}
-      <section aria-label="Key inventory metrics" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
-          <div className="flex items-center justify-between text-slate-600 text-sm font-medium">
-            <span>Total Products</span>
-            <Package className="w-4 h-4 text-blue-700" aria-hidden="true" />
-          </div>
-          <p className="mt-2 text-3xl font-bold text-slate-900 tabular-nums">
-            {metrics.totalProducts}
-          </p>
-          <p className="mt-1 text-xs text-slate-600 flex items-center gap-1">
-            <IndianRupee className="w-3 h-3" aria-hidden="true" />
-            Valuation: {formatCurrency(metrics.totalInventoryValue)}
-          </p>
-        </div>
+      <DashboardKpiGrid metrics={metrics} />
 
-        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
-          <div className="flex items-center justify-between text-slate-600 text-sm font-medium">
-            <span>Total Stock Units</span>
-            <Boxes className="w-4 h-4 text-emerald-700" aria-hidden="true" />
-          </div>
-          <p className="mt-2 text-3xl font-bold text-slate-900 tabular-nums">
-            {metrics.totalStockQuantity}
-          </p>
-          <p className="mt-1 text-xs text-slate-500">
-            Combined across all active SKUs
-          </p>
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
-          <div className="flex items-center justify-between text-slate-600 text-sm font-medium">
-            <span>Low &amp; Out of Stock</span>
-            <AlertTriangle className="w-4 h-4 text-amber-600" aria-hidden="true" />
-          </div>
-          <p className="mt-2 text-3xl font-bold text-slate-900 tabular-nums">
-            {metrics.lowStockCount + metrics.outOfStockCount}
-          </p>
-          <p className="mt-1 text-xs text-slate-600">
-            {metrics.outOfStockCount} out of stock · {metrics.lowStockCount} low stock
-          </p>
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
-          <div className="flex items-center justify-between text-slate-600 text-sm font-medium">
-            <span>Expiry &amp; Expired</span>
-            <Clock className="w-4 h-4 text-red-600" aria-hidden="true" />
-          </div>
-          <p className="mt-2 text-3xl font-bold text-slate-900 tabular-nums">
-            {expiringOrExpiredCount}
-          </p>
-          <p className="mt-1 text-xs text-slate-600">
-            {metrics.expiredCount} expired · {metrics.expiringTodayCount} today · {metrics.expiringSoonCount} ≤7d
-          </p>
-        </div>
-      </section>
-
-      {/* Rule-Based Decision-Support Summary */}
       <section
         aria-label="Decision support assistant summary"
         className="bg-blue-50/70 border border-blue-200 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
@@ -160,12 +93,9 @@ export default function DashboardPage() {
       </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Alerts Panel */}
         <section className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
           <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-            <h2 className="text-base font-semibold text-slate-900">
-              Priority Alerts
-            </h2>
+            <h2 className="text-base font-semibold text-slate-900">Priority Alerts</h2>
             <Link
               href="/intelligence"
               className="text-xs font-medium text-blue-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded"
@@ -181,7 +111,7 @@ export default function DashboardPage() {
                 <p className="text-sm font-medium text-slate-800">
                   No urgent stock or expiry alerts
                 </p>
-                <p className="text-xs text-slate-500 mt-1">
+                <p className="text-xs text-slate-600 mt-1">
                   All products are above reorder thresholds and within safe expiry windows.
                 </p>
               </div>
@@ -205,9 +135,7 @@ export default function DashboardPage() {
                           {alert.productName}
                         </span>
                       </div>
-                      <p className="text-xs text-slate-600 mt-1">
-                        {alert.explanation}
-                      </p>
+                      <p className="text-xs text-slate-600 mt-1">{alert.explanation}</p>
                     </div>
                     <Link
                       href="/operations"
@@ -221,7 +149,6 @@ export default function DashboardPage() {
           </div>
         </section>
 
-        {/* Recent Stock Activity */}
         <section className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
           <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
             <h2 className="text-base font-semibold text-slate-900">
@@ -241,7 +168,7 @@ export default function DashboardPage() {
               <p className="text-sm font-medium text-slate-800">
                 No stock operations recorded yet
               </p>
-              <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
+              <p className="text-xs text-slate-600 mt-1 max-w-sm mx-auto">
                 Record a sale, receive new stock, or make an adjustment to see real-time ledger activity here.
               </p>
               <Link
@@ -259,7 +186,7 @@ export default function DashboardPage() {
                     <p className="text-sm font-medium text-slate-900 truncate">
                       {op.productName}
                     </p>
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-slate-600">
                       {op.type.toUpperCase()} · {op.reason}
                     </p>
                   </div>
@@ -272,7 +199,7 @@ export default function DashboardPage() {
                       {op.quantityDelta > 0 ? `+${op.quantityDelta}` : op.quantityDelta}{" "}
                       {op.unit}
                     </p>
-                    <p className="text-xs text-slate-500 tabular-nums">
+                    <p className="text-xs text-slate-600 tabular-nums">
                       New: {op.newStock} {op.unit}
                     </p>
                   </div>
