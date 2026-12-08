@@ -102,3 +102,26 @@ export const stockOperationInputSchema = z.object({
 });
 
 export type StockOperationInput = z.infer<typeof stockOperationInputSchema>;
+
+export const purchaseOrderInputSchema = z.object({
+  supplierName: z
+    .string()
+    .trim()
+    .min(2, "Supplier name must be at least 2 characters.")
+    .max(100, "Supplier name must be 100 characters or fewer."),
+  productId: z.string().min(1, "Select a product."),
+  quantityOrdered: z.coerce
+    .number()
+    .finite("Enter a valid quantity.")
+    .positive("Order quantity must be greater than zero."),
+  unitCost: z.coerce
+    .number()
+    .finite("Enter a valid unit cost.")
+    .min(0, "Unit cost cannot be negative."),
+  expectedDeliveryDate: z
+    .string()
+    .trim()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Expected delivery date must be YYYY-MM-DD."),
+});
+
+export type PurchaseOrderInput = z.infer<typeof purchaseOrderInputSchema>;

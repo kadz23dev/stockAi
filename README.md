@@ -18,7 +18,7 @@
 ## Architecture
 - **Framework:** Next.js 15 (App Router), React 19, TypeScript (`strict: true`), Tailwind CSS, Zod, Vitest, Lucide React.
 - **Structure:**
-  - `app/` — Dashboard (`/`), Inventory (`/inventory`), Stock Operations (`/operations`), Intelligence (`/intelligence`)
+  - `app/` — Dashboard (`/`), Inventory (`/inventory`), Stock Operations (`/operations`), Purchase Orders (`/purchases`), Intelligence (`/intelligence`), Health API (`/api/health`)
   - `domain/` — Pure business calculations and types (`domain/inventory/calculations.ts`, `domain/types.ts`)
   - `lib/validation/` — Zod boundary schemas (`schemas.ts`)
   - `lib/demo/` — Synthetic seed dataset (`seed.ts`) and Zod-validated `localStorage` persistence (`storage.ts`)
@@ -49,7 +49,7 @@ npm run dev
 All checks were executed locally after the final code edit:
 - `npm run typecheck` (`tsc --noEmit`): **PASSED** (0 errors)
 - `npm run lint` (`next lint`): **PASSED** (0 warnings or errors)
-- `npm test` (`vitest run`): **PASSED** (25/25 tests across `tests/unit/inventory.test.ts`, `tests/unit/security.test.ts`, and `tests/unit/api.test.ts`)
+- `npm test` (`vitest run`): **PASSED** (27/27 tests across `tests/unit/inventory.test.ts`, `tests/unit/security.test.ts`, and `tests/unit/api.test.ts`)
 - `npm run build` (`next build`): **PASSED** (all routes built cleanly)
 - `npm audit`: Executed and reported in the final audit summary.
 

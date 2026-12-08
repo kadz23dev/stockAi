@@ -5,10 +5,13 @@ import {
   computeDashboardMetrics,
   computeIntelligenceReport,
   createProductRecord,
+  createPurchaseOrderRecord,
   escapeCsvCell,
   getExpiryStatus,
   getStockStatus,
   productsToCsv,
+  receivePurchaseOrderRecord,
+  transitionPurchaseOrderStatus,
   updateProductRecord,
 } from "@/domain/inventory/calculations";
 import { parseDemoStatePayload } from "@/lib/demo/storage";
@@ -396,5 +399,81 @@ describe("Additional validation & storage hardening", () => {
 
     const csv = productsToCsv([makeProduct({ name: '=HYPERLINK("x")' })], TODAY);
     expect(csv).toContain("'=HYPERLINK(\"\"x\"\")");
+  });
+});
+
+describe("Purchase order lifecycle & receiving", () => {
+  it("creates draft PO, marks ordered, receives stock once, and blocks invalid transitions", () => {
+    const products = [makeProduct({ id: "p1", currentStock: 5, unit: "bottle" })];
+
+    const created = createPurchaseOrderRecord(products, [], [], {
+      supplierName: "Fresh Dairy Co",
+      productId: "p1",
+      quantityOrdered: 12,
+      unitCost: 24,
+      expectedDeliveryDate: "2026-12-12",
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    expect(created.purchaseOrder.status).toBe("draft");
+
+    // Cannot receive a draft PO
+    const premature = receivePurchaseOrderRecord(
+      created.products,
+      created.operations,
+      created.purchaseOrders,
+      created.purchaseOrder.id,
+      "rec-1"
+    );
+    expect(premature.ok).toBe(false);
+
+    const ordered = transitionPurchaseOrderStatus(
+      created.products,
+      created.operations,
+      created.purchaseOrders,
+      created.purchaseOrder.id,
+      "ordered"
+    );
+    expect(ordered.ok).toBe(true);
+    if (!ordered.ok) return;
+
+    const received = receivePurchaseOrderRecord(
+      ordered.products,
+      ordered.operations,
+      ordered.purchaseOrders,
+      ordered.purchaseOrder.id,
+      "rec-1"
+    );
+    expect(received.ok).toBe(true);
+    if (!received.ok) return;
+    expect(received.products[0].currentStock).toBe(17);
+    expect(received.purchaseOrder.status).toBe("received");
+    expect(received.operations).toHaveLength(1);
+
+    // Duplicate receipt idempotency check
+    const dup = receivePurchaseOrderRecord(
+      received.products,
+      received.operations,
+      received.purchaseOrders,
+      received.purchaseOrder.id,
+      "rec-1"
+    );
+    expect(dup.ok).toBe(true);
+    if (dup.ok) {
+      expect(dup.duplicate).toBe(true);
+      expect(dup.products[0].currentStock).toBe(17);
+    }
+  });
+
+  it("rejects fractional PO quantity for discrete unit", () => {
+    const products = [makeProduct({ id: "p1", unit: "bottle" })];
+    const res = createPurchaseOrderRecord(products, [], [], {
+      supplierName: "Fresh Dairy Co",
+      productId: "p1",
+      quantityOrdered: 2.5,
+      unitCost: 24,
+      expectedDeliveryDate: "2026-12-12",
+    });
+    expect(res.ok).toBe(false);
   });
 });

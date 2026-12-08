@@ -74,3 +74,22 @@ export interface IntelligenceReport {
   hasSufficientSalesData: boolean;
   salesDataMessage: string;
 }
+
+export type PurchaseOrderStatus = "draft" | "ordered" | "received" | "cancelled";
+
+export interface PurchaseOrder {
+  id: string;
+  poNumber: string;
+  supplierName: string;
+  productId: string;
+  productName: string;
+  productSku: string;
+  unit: UnitType;
+  quantityOrdered: number;
+  unitCost: number;
+  status: PurchaseOrderStatus;
+  expectedDeliveryDate: string;
+  receiptIdempotencyKey: string | null;
+  createdAt: string;
+  updatedAt: string;
+}

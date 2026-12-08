@@ -1,10 +1,18 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useState } from "react";
-import type { Product, StockOperation, StockOperationType } from "@/domain/types";
+import type {
+  Product,
+  PurchaseOrder,
+  StockOperation,
+  StockOperationType,
+} from "@/domain/types";
 import {
   applyStockOperation,
   createProductRecord,
+  createPurchaseOrderRecord,
+  receivePurchaseOrderRecord,
+  transitionPurchaseOrderStatus,
   updateProductRecord,
 } from "@/domain/inventory/calculations";
 import {
@@ -14,6 +22,7 @@ import {
 } from "@/lib/demo/storage";
 import {
   productInputSchema,
+  purchaseOrderInputSchema,
   stockOperationInputSchema,
 } from "@/lib/validation/schemas";
 
@@ -26,6 +35,7 @@ export interface ActionResult {
 interface InventoryContextValue {
   products: Product[];
   operations: StockOperation[];
+  purchaseOrders: PurchaseOrder[];
   isHydrated: boolean;
   addProduct: (raw: unknown) => ActionResult;
   updateProduct: (id: string, raw: unknown) => ActionResult;
@@ -36,6 +46,12 @@ interface InventoryContextValue {
     reason: string;
     idempotencyKey: string;
   }) => ActionResult;
+  createPurchaseOrder: (raw: unknown) => ActionResult;
+  updatePurchaseOrderStatus: (
+    poId: string,
+    nextStatus: "ordered" | "cancelled"
+  ) => ActionResult;
+  receivePurchaseOrder: (poId: string, idempotencyKey: string) => ActionResult;
   resetDemo: () => void;
 }
 
@@ -55,19 +71,30 @@ function extractFieldErrors(
 export function InventoryProvider({ children }: { children: React.ReactNode }) {
   const [products, setProducts] = useState<Product[]>([]);
   const [operations, setOperations] = useState<StockOperation[]>([]);
+  const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrder[]>([]);
   const [isHydrated, setIsHydrated] = useState(false);
 
   useEffect(() => {
     const loaded = loadDemoState();
     setProducts(loaded.products);
     setOperations(loaded.operations);
+    setPurchaseOrders(loaded.purchaseOrders);
     setIsHydrated(true);
   }, []);
 
-  const persist = (nextProducts: Product[], nextOperations: StockOperation[]) => {
+  const persist = (
+    nextProducts: Product[],
+    nextOperations: StockOperation[],
+    nextOrders: PurchaseOrder[] = purchaseOrders
+  ) => {
     setProducts(nextProducts);
     setOperations(nextOperations);
-    saveDemoState({ products: nextProducts, operations: nextOperations });
+    setPurchaseOrders(nextOrders);
+    saveDemoState({
+      products: nextProducts,
+      operations: nextOperations,
+      purchaseOrders: nextOrders,
+    });
   };
 
   const addProduct = (raw: unknown): ActionResult => {
@@ -150,10 +177,86 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
     };
   };
 
+  const createPurchaseOrder = (raw: unknown): ActionResult => {
+    const parsed = purchaseOrderInputSchema.safeParse(raw);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        message: "Please fix the highlighted fields.",
+        fieldErrors: extractFieldErrors(parsed.error.issues),
+      };
+    }
+
+    const res = createPurchaseOrderRecord(
+      products,
+      operations,
+      purchaseOrders,
+      parsed.data
+    );
+    if (!res.ok) {
+      return { ok: false, message: res.message, fieldErrors: res.fieldErrors };
+    }
+
+    persist(res.products, res.operations, res.purchaseOrders);
+    return {
+      ok: true,
+      message: `Created draft ${res.purchaseOrder.poNumber} for "${res.purchaseOrder.productName}".`,
+    };
+  };
+
+  const updatePurchaseOrderStatus = (
+    poId: string,
+    nextStatus: "ordered" | "cancelled"
+  ): ActionResult => {
+    const res = transitionPurchaseOrderStatus(
+      products,
+      operations,
+      purchaseOrders,
+      poId,
+      nextStatus
+    );
+    if (!res.ok) {
+      return { ok: false, message: res.message };
+    }
+    persist(res.products, res.operations, res.purchaseOrders);
+    return {
+      ok: true,
+      message: `${res.purchaseOrder.poNumber} marked as ${nextStatus}.`,
+    };
+  };
+
+  const receivePurchaseOrder = (
+    poId: string,
+    idempotencyKey: string
+  ): ActionResult => {
+    const res = receivePurchaseOrderRecord(
+      products,
+      operations,
+      purchaseOrders,
+      poId,
+      idempotencyKey
+    );
+    if (!res.ok) {
+      return { ok: false, message: res.message };
+    }
+    if (res.duplicate) {
+      return {
+        ok: true,
+        message: "Duplicate receipt prevented — order already received.",
+      };
+    }
+    persist(res.products, res.operations, res.purchaseOrders);
+    return {
+      ok: true,
+      message: `Received ${res.purchaseOrder.poNumber} (+${res.purchaseOrder.quantityOrdered} ${res.purchaseOrder.unit} added to "${res.purchaseOrder.productName}").`,
+    };
+  };
+
   const resetDemo = () => {
     const fresh = resetDemoState();
     setProducts(fresh.products);
     setOperations(fresh.operations);
+    setPurchaseOrders(fresh.purchaseOrders);
   };
 
   return (
@@ -161,10 +264,14 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
       value={{
         products,
         operations,
+        purchaseOrders,
         isHydrated,
         addProduct,
         updateProduct,
         runStockOperation,
+        createPurchaseOrder,
+        updatePurchaseOrderStatus,
+        receivePurchaseOrder,
         resetDemo,
       }}
     >

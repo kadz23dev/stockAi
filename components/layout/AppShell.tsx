@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   Package,
   ArrowLeftRight,
+  ClipboardList,
   Lightbulb,
   Menu,
   X,
@@ -19,6 +20,7 @@ const NAV_ITEMS = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
   { href: "/inventory", label: "Inventory", icon: Package },
   { href: "/operations", label: "Stock Operations", icon: ArrowLeftRight },
+  { href: "/purchases", label: "Purchase Orders", icon: ClipboardList },
   { href: "/intelligence", label: "Intelligence", icon: Lightbulb },
 ];
 

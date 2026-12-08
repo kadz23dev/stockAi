@@ -81,10 +81,10 @@ export default function IntelligencePage() {
                   <p className="text-xs text-slate-600 mt-1">{alert.explanation}</p>
                 </div>
                 <Link
-                  href="/operations"
+                  href="/purchases"
                   className="text-xs font-semibold text-blue-700 hover:underline shrink-0"
                 >
-                  Restock →
+                  Create PO →
                 </Link>
               </li>
             ))}
