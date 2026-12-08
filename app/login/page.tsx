@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Lock, ArrowRight, Info, CheckCircle2 } from "lucide-react";
 import { firebaseAuthRequest } from "@/lib/firebase/client";
 import { useInventory } from "@/components/providers/InventoryProvider";
+import { FeedbackBanner } from "@/components/ui/FeedbackBanner";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -159,16 +160,7 @@ export default function LoginPage() {
             </div>
 
             {feedback && (
-              <div
-                role={feedback.ok ? "status" : "alert"}
-                className={`p-3 rounded-lg border text-xs font-medium ${
-                  feedback.ok
-                    ? "bg-emerald-50 border-emerald-200 text-emerald-900"
-                    : "bg-red-50 border-red-200 text-red-900"
-                }`}
-              >
-                {feedback.message}
-              </div>
+              <FeedbackBanner ok={feedback.ok} message={feedback.message} />
             )}
 
             <form onSubmit={handleSubmit} className="space-y-4" noValidate>

@@ -65,27 +65,23 @@ export function computeIntelligenceReport(
 
   for (const p of products) {
     const stockStatus = getStockStatus(p);
-    if (stockStatus === "out_of_stock") {
+    if (stockStatus === "out_of_stock" || stockStatus === "low_stock") {
+      const targetStock = Math.max(1, Math.ceil(p.reorderThreshold * 2));
+      const suggestedQty = Math.max(1, Math.ceil(targetStock - p.currentStock));
+      const estCost = suggestedQty * p.purchaseCost;
+      const isOut = stockStatus === "out_of_stock";
+
       lowStockAlerts.push({
         id: `low_${p.id}`,
         productId: p.id,
         productName: p.name,
         productSku: p.sku,
         category: "low_stock",
-        severity: "critical",
-        title: "Out of stock",
-        explanation: `Current stock is 0 ${p.unit} (reorder threshold: ${p.reorderThreshold} ${p.unit}). Replenish immediately.`,
-      });
-    } else if (stockStatus === "low_stock") {
-      lowStockAlerts.push({
-        id: `low_${p.id}`,
-        productId: p.id,
-        productName: p.name,
-        productSku: p.sku,
-        category: "low_stock",
-        severity: "warning",
-        title: "Low stock — reorder needed",
-        explanation: `Current stock (${p.currentStock} ${p.unit}) is at or below reorder threshold (${p.reorderThreshold} ${p.unit}).`,
+        severity: isOut ? "critical" : "warning",
+        title: isOut ? "Out of stock" : "Low stock — reorder needed",
+        explanation: isOut
+          ? `Current stock is 0 ${p.unit} (reorder threshold: ${p.reorderThreshold} ${p.unit}). Suggested reorder: ${suggestedQty} ${p.unit} (est. ₹${estCost.toFixed(2)}).`
+          : `Current stock (${p.currentStock} ${p.unit}) is at or below reorder threshold (${p.reorderThreshold} ${p.unit}). Suggested reorder: ${suggestedQty} ${p.unit} (est. ₹${estCost.toFixed(2)}).`,
       });
     }
 

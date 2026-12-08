@@ -6,6 +6,7 @@ import { getLocalDateString } from "@/domain/inventory/calculations";
 import { useInventory } from "@/components/providers/InventoryProvider";
 import { FeedbackBanner } from "@/components/ui/FeedbackBanner";
 import { LoadingSkeleton } from "@/components/ui/LoadingSkeleton";
+import { formatCurrency } from "@/lib/utils/format";
 import type { PurchaseOrderStatus } from "@/domain/types";
 
 function StatusPill({ status }: { status: PurchaseOrderStatus }) {
@@ -127,11 +128,14 @@ export default function PurchaseOrdersPage() {
                   onChange={(e) => setSupplierName(e.target.value)}
                   placeholder="e.g. Metro Fresh Distributors"
                   aria-invalid={Boolean(fieldErrors.supplierName)}
+                  aria-describedby={
+                    fieldErrors.supplierName ? "po-supplier-error" : undefined
+                  }
                   className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
                   required
                 />
                 {fieldErrors.supplierName && (
-                  <p className="mt-1 text-xs text-red-700" role="alert">
+                  <p id="po-supplier-error" className="mt-1 text-xs text-red-700" role="alert">
                     {fieldErrors.supplierName}
                   </p>
                 )}
@@ -174,11 +178,14 @@ export default function PurchaseOrdersPage() {
                     value={quantityOrdered}
                     onChange={(e) => setQuantityOrdered(e.target.value)}
                     aria-invalid={Boolean(fieldErrors.quantityOrdered)}
+                    aria-describedby={
+                      fieldErrors.quantityOrdered ? "po-qty-error" : undefined
+                    }
                     className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg tabular-nums focus:outline-none focus:ring-2 focus:ring-blue-600"
                     required
                   />
                   {fieldErrors.quantityOrdered && (
-                    <p className="mt-1 text-xs text-red-700" role="alert">
+                    <p id="po-qty-error" className="mt-1 text-xs text-red-700" role="alert">
                       {fieldErrors.quantityOrdered}
                     </p>
                   )}
@@ -276,8 +283,8 @@ export default function PurchaseOrdersPage() {
                       <strong className="tabular-nums">
                         {po.quantityOrdered} {po.unit}
                       </strong>{" "}
-                      @ ₹{po.unitCost.toFixed(2)} (Est. ₹
-                      {(po.quantityOrdered * po.unitCost).toFixed(2)})
+                      @ {formatCurrency(po.unitCost)} (Est.{" "}
+                      {formatCurrency(po.quantityOrdered * po.unitCost)})
                     </p>
                     <p className="text-xs text-slate-600">
                       Expected delivery: {po.expectedDeliveryDate}

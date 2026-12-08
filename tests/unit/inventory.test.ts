@@ -511,6 +511,22 @@ describe("Purchase order lifecycle & receiving", () => {
     expect(reorder.ok).toBe(false);
   });
 
+  it("includes deterministic suggested reorder quantity and estimated cost on low-stock alerts", () => {
+    const products = [
+      makeProduct({
+        id: "low-1",
+        currentStock: 4,
+        reorderThreshold: 10,
+        purchaseCost: 25,
+        expiryDate: null,
+      }),
+    ];
+    const report = computeIntelligenceReport(products, [], TODAY);
+    expect(report.lowStockAlerts).toHaveLength(1);
+    expect(report.lowStockAlerts[0].explanation).toContain("Suggested reorder: 16 bottle");
+    expect(report.lowStockAlerts[0].explanation).toContain("est. ₹400.00");
+  });
+
   it("does not flag overstock when only 6 distinct sales days exist (boundary)", () => {
     const products = [
       makeProduct({ id: "slow", currentStock: 500, reorderThreshold: 5, expiryDate: null }),

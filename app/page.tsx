@@ -18,6 +18,8 @@ import {
   computeIntelligenceReport,
   getLocalDateString,
 } from "@/domain/inventory/calculations";
+import { LoadingSkeleton } from "@/components/ui/LoadingSkeleton";
+import { formatCurrency } from "@/lib/utils/format";
 
 export default function DashboardPage() {
   const { products, operations, isHydrated } = useInventory();
@@ -32,16 +34,7 @@ export default function DashboardPage() {
   );
 
   if (!isHydrated) {
-    return (
-      <div className="space-y-6" aria-busy="true" aria-label="Loading dashboard">
-        <div className="h-8 w-56 bg-slate-200 rounded animate-pulse" />
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {[1, 2, 3, 4].map((n) => (
-            <div key={n} className="h-28 bg-white border border-slate-200 rounded-xl animate-pulse" />
-          ))}
-        </div>
-      </div>
-    );
+    return <LoadingSkeleton label="Loading dashboard" />;
   }
 
   const expiringOrExpiredCount =
@@ -85,9 +78,9 @@ export default function DashboardPage() {
           <p className="mt-2 text-3xl font-bold text-slate-900 tabular-nums">
             {metrics.totalProducts}
           </p>
-          <p className="mt-1 text-xs text-slate-500 flex items-center gap-1">
+          <p className="mt-1 text-xs text-slate-600 flex items-center gap-1">
             <IndianRupee className="w-3 h-3" aria-hidden="true" />
-            Valuation: ₹{metrics.totalInventoryValue.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            Valuation: {formatCurrency(metrics.totalInventoryValue)}
           </p>
         </div>
 

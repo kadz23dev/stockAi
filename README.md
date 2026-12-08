@@ -82,7 +82,7 @@ npm run start
 All checks were executed locally after the final code edit:
 - `npm run typecheck` (`tsc --noEmit`): **PASSED** (`0` errors)
 - `npm run lint` (`next lint`): **PASSED** (`0` warnings or errors)
-- `npm test` (`vitest run`): **PASSED** (**32/32** tests across `tests/unit/inventory.test.ts`, `tests/unit/security.test.ts`, `tests/unit/firebase.test.ts`, and `tests/unit/api.test.ts`)
+- `npm test` (`vitest run`): **PASSED** (**33/33** tests across `tests/unit/inventory.test.ts`, `tests/unit/security.test.ts`, `tests/unit/firebase.test.ts`, and `tests/unit/api.test.ts`)
 - `npm run build` (`next build`): **PASSED** (`10/10` routes built cleanly)
 - **Security:** Live HTTP headers (`Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, `Content-Security-Policy`), `.strict()` Zod schemas, CSV formula-injection escaping, and `0` committed secrets. See [SECURITY.md](file:///e:/Downloads/StockMind_AI_Documentation_Pack/stockmind-ai/SECURITY.md) for full details and Demo Mode limitations.
 
