@@ -57,5 +57,5 @@ All checks were executed locally after the final code edit:
 See [SECURITY.md](file:///e:/Downloads/StockMind_AI_Documentation_Pack/stockmind-ai/SECURITY.md) for implemented protections (Zod validation, unit precision enforcement, negative-stock & expired-sale blocks, idempotency keys, HTTP security headers including CSP, and secret hygiene) and honest Demo Mode limitations.
 
 ## Deployment
-- **Live Website:** https://stock-ai-rho-sand.vercel.app/ (Vercel Production — verified `HTTP 200` across `/`, `/inventory`, `/operations`, `/purchases`, `/intelligence`, and `/api/health` with HTTP security headers & CSP active)
+- **Live Website:** https://stock-ai-orn4.vercel.app/ (Vercel Production — verified `HTTP 200` across `/`, `/inventory`, `/operations`, `/purchases`, `/intelligence`, `/login`, and `/api/health` returning `"mode": "firebase"` with HSTS, CSP, `X-Frame-Options: DENY`, and `X-Content-Type-Options: nosniff` active)
 - **Public GitHub Repository:** https://github.com/shubhamaher-tech/stockAi (single `main` branch, `< 1 MB`)
