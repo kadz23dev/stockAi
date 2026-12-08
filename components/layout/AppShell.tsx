@@ -13,6 +13,7 @@ import {
   X,
   RotateCcw,
   Store,
+  LogIn,
 } from "lucide-react";
 import { useInventory } from "@/components/providers/InventoryProvider";
 
@@ -22,6 +23,7 @@ const NAV_ITEMS = [
   { href: "/operations", label: "Stock Operations", icon: ArrowLeftRight },
   { href: "/purchases", label: "Purchase Orders", icon: ClipboardList },
   { href: "/intelligence", label: "Intelligence", icon: Lightbulb },
+  { href: "/login", label: "Account / Login", icon: LogIn },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
