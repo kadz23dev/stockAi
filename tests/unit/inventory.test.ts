@@ -1,0 +1,334 @@
+import { describe, expect, it } from "vitest";
+import type { Product, StockOperation } from "@/domain/types";
+import {
+  applyStockOperation,
+  computeDashboardMetrics,
+  computeIntelligenceReport,
+  getExpiryStatus,
+  getStockStatus,
+} from "@/domain/inventory/calculations";
+import { parseDemoStatePayload } from "@/lib/demo/storage";
+import { productInputSchema } from "@/lib/validation/schemas";
+
+const TODAY = "2026-12-08";
+
+function makeProduct(overrides: Partial<Product> = {}): Product {
+  return {
+    id: "p1",
+    name: "Whole Milk 500ml",
+    sku: "DAIRY-001",
+    category: "Dairy",
+    unit: "bottle",
+    sellingPrice: 32,
+    purchaseCost: 25,
+    currentStock: 10,
+    reorderThreshold: 5,
+    expiryDate: "2026-12-20",
+    updatedAt: "2026-12-08T00:00:00Z",
+    ...overrides,
+  };
+}
+
+describe("Product validation", () => {
+  it("accepts valid discrete integer product", () => {
+    const res = productInputSchema.safeParse({
+      name: "Whole Milk",
+      sku: "MILK-01",
+      category: "Dairy",
+      unit: "bottle",
+      sellingPrice: 32,
+      purchaseCost: 25,
+      currentStock: 10,
+      reorderThreshold: 5,
+      expiryDate: "2026-12-20",
+    });
+    expect(res.success).toBe(true);
+  });
+
+  it("rejects fractional quantity for discrete unit", () => {
+    const res = productInputSchema.safeParse({
+      name: "Whole Milk",
+      sku: "MILK-01",
+      category: "Dairy",
+      unit: "bottle",
+      sellingPrice: 32,
+      purchaseCost: 25,
+      currentStock: 1.5,
+      reorderThreshold: 5,
+    });
+    expect(res.success).toBe(false);
+  });
+
+  it("accepts up to 3 decimals for measured unit kg", () => {
+    const res = productInputSchema.safeParse({
+      name: "Basmati Rice",
+      sku: "RICE-01",
+      category: "Staples",
+      unit: "kg",
+      sellingPrice: 120,
+      purchaseCost: 90,
+      currentStock: 12.375,
+      reorderThreshold: 5,
+    });
+    expect(res.success).toBe(true);
+  });
+
+  it("rejects negative stock or price", () => {
+    const res = productInputSchema.safeParse({
+      name: "Basmati Rice",
+      sku: "RICE-01",
+      category: "Staples",
+      unit: "kg",
+      sellingPrice: -10,
+      purchaseCost: 90,
+      currentStock: -1,
+      reorderThreshold: 5,
+    });
+    expect(res.success).toBe(false);
+  });
+});
+
+describe("Stock operations", () => {
+  it("adds stock and records movement", () => {
+    const products = [makeProduct({ currentStock: 10 })];
+    const res = applyStockOperation(products, [], {
+      productId: "p1",
+      type: "add",
+      quantity: 5,
+      reason: "Delivery",
+      idempotencyKey: "k1",
+      todayStr: TODAY,
+    });
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.products[0].currentStock).toBe(15);
+      expect(res.operations).toHaveLength(1);
+      expect(res.operations[0].quantityDelta).toBe(5);
+    }
+  });
+
+  it("deducts stock on sale", () => {
+    const products = [makeProduct({ currentStock: 10 })];
+    const res = applyStockOperation(products, [], {
+      productId: "p1",
+      type: "sale",
+      quantity: 4,
+      reason: "Counter sale",
+      idempotencyKey: "k2",
+      todayStr: TODAY,
+    });
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.products[0].currentStock).toBe(6);
+      expect(res.operations[0].quantityDelta).toBe(-4);
+    }
+  });
+
+  it("prevents negative stock on sale", () => {
+    const products = [makeProduct({ currentStock: 3 })];
+    const res = applyStockOperation(products, [], {
+      productId: "p1",
+      type: "sale",
+      quantity: 5,
+      reason: "Counter sale",
+      idempotencyKey: "k3",
+      todayStr: TODAY,
+    });
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.code).toBe("INSUFFICIENT_STOCK");
+    }
+  });
+
+  it("blocks selling expired products", () => {
+    const products = [makeProduct({ expiryDate: "2026-12-07" })];
+    const res = applyStockOperation(products, [], {
+      productId: "p1",
+      type: "sale",
+      quantity: 1,
+      reason: "Counter sale",
+      idempotencyKey: "k4",
+      todayStr: TODAY,
+    });
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.code).toBe("EXPIRED_PRODUCT");
+    }
+  });
+
+  it("allows selling product expiring today", () => {
+    const products = [makeProduct({ expiryDate: TODAY, currentStock: 5 })];
+    const res = applyStockOperation(products, [], {
+      productId: "p1",
+      type: "sale",
+      quantity: 2,
+      reason: "Clearance",
+      idempotencyKey: "k5",
+      todayStr: TODAY,
+    });
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.products[0].currentStock).toBe(3);
+    }
+  });
+
+  it("deduplicates repeated idempotencyKey without double-deducting", () => {
+    const products = [makeProduct({ currentStock: 10 })];
+    const first = applyStockOperation(products, [], {
+      productId: "p1",
+      type: "sale",
+      quantity: 3,
+      reason: "Sale",
+      idempotencyKey: "dup-key",
+      todayStr: TODAY,
+    });
+    expect(first.ok).toBe(true);
+    if (!first.ok) return;
+
+    const second = applyStockOperation(first.products, first.operations, {
+      productId: "p1",
+      type: "sale",
+      quantity: 3,
+      reason: "Sale",
+      idempotencyKey: "dup-key",
+      todayStr: TODAY,
+    });
+    expect(second.ok).toBe(true);
+    if (second.ok) {
+      expect(second.duplicate).toBe(true);
+      expect(second.products[0].currentStock).toBe(7);
+      expect(second.operations).toHaveLength(1);
+    }
+  });
+
+  it("requires a reason for stock adjustment", () => {
+    const products = [makeProduct({ currentStock: 10 })];
+    const res = applyStockOperation(products, [], {
+      productId: "p1",
+      type: "adjust",
+      quantity: -2,
+      reason: "",
+      idempotencyKey: "adj-1",
+      todayStr: TODAY,
+    });
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.code).toBe("REASON_REQUIRED");
+    }
+  });
+});
+
+describe("Status, dashboard metrics, and intelligence", () => {
+  it("computes expiry and stock statuses accurately", () => {
+    expect(getExpiryStatus("2026-12-07", TODAY)).toBe("expired");
+    expect(getExpiryStatus(TODAY, TODAY)).toBe("expiring_today");
+    expect(getExpiryStatus("2026-12-11", TODAY)).toBe("expiring_soon");
+    expect(getExpiryStatus("2026-12-30", TODAY)).toBe("healthy");
+    expect(getExpiryStatus(null, TODAY)).toBe("none");
+
+    expect(getStockStatus(makeProduct({ currentStock: 0 }))).toBe("out_of_stock");
+    expect(getStockStatus(makeProduct({ currentStock: 5, reorderThreshold: 5 }))).toBe("low_stock");
+    expect(getStockStatus(makeProduct({ currentStock: 6, reorderThreshold: 5 }))).toBe("healthy");
+  });
+
+  it("computes dashboard metrics and honest insufficient-data message", () => {
+    const products = [
+      makeProduct({ id: "a", currentStock: 2, reorderThreshold: 5, expiryDate: "2026-12-07" }),
+      makeProduct({ id: "b", currentStock: 0, reorderThreshold: 5, expiryDate: TODAY }),
+      makeProduct({ id: "c", currentStock: 20, reorderThreshold: 5, expiryDate: "2026-12-30" }),
+    ];
+
+    const metrics = computeDashboardMetrics(products, TODAY);
+    expect(metrics.totalProducts).toBe(3);
+    expect(metrics.totalStockQuantity).toBe(22);
+    expect(metrics.lowStockCount).toBe(1);
+    expect(metrics.outOfStockCount).toBe(1);
+    expect(metrics.expiredCount).toBe(1);
+    expect(metrics.expiringTodayCount).toBe(1);
+
+    const ops: StockOperation[] = [];
+    const report = computeIntelligenceReport(products, ops, TODAY);
+    expect(report.hasSufficientSalesData).toBe(false);
+    expect(report.overstockAlerts).toHaveLength(0);
+    expect(report.salesDataMessage).toContain("Insufficient data");
+    expect(report.lowStockAlerts).toHaveLength(2);
+    expect(report.expiryAlerts).toHaveLength(2);
+  });
+
+  it("flags overstock only when >= 7 distinct sales days exist", () => {
+    const products = [
+      makeProduct({ id: "slow", currentStock: 500, reorderThreshold: 5, expiryDate: null }),
+    ];
+    const ops: StockOperation[] = Array.from({ length: 7 }, (_, i) => ({
+      id: `op-${i}`,
+      productId: "slow",
+      productName: "Whole Milk 500ml",
+      productSku: "DAIRY-001",
+      unit: "bottle",
+      type: "sale",
+      quantityDelta: -1,
+      previousStock: 507 - i,
+      newStock: 506 - i,
+      reason: "Sale",
+      idempotencyKey: `k-${i}`,
+      createdAt: `2026-12-0${i + 1}T10:00:00Z`,
+    }));
+
+    const report = computeIntelligenceReport(products, ops, TODAY);
+    expect(report.hasSufficientSalesData).toBe(true);
+    expect(report.overstockAlerts).toHaveLength(1);
+    expect(report.overstockAlerts[0].title).toBe("Potential overstock");
+  });
+});
+
+describe("Additional validation & storage hardening", () => {
+  it("rejects >3 decimal places for measured unit kg", () => {
+    const res = productInputSchema.safeParse({
+      name: "Basmati Rice",
+      sku: "RICE-01",
+      category: "Staples",
+      unit: "kg",
+      sellingPrice: 120,
+      purchaseCost: 90,
+      currentStock: 1.2345,
+      reorderThreshold: 5,
+    });
+    expect(res.success).toBe(false);
+  });
+
+  it("rejects invalid SKU characters and malformed expiry date", () => {
+    const res = productInputSchema.safeParse({
+      name: "Bad Product",
+      sku: "BAD SKU!",
+      category: "Dairy",
+      unit: "piece",
+      sellingPrice: 10,
+      purchaseCost: 5,
+      currentStock: 1,
+      reorderThreshold: 1,
+      expiryDate: "12/08/2026",
+    });
+    expect(res.success).toBe(false);
+  });
+
+  it("rejects negative stock on stock adjustment", () => {
+    const products = [makeProduct({ currentStock: 2 })];
+    const res = applyStockOperation(products, [], {
+      productId: "p1",
+      type: "adjust",
+      quantity: -5,
+      reason: "Damaged stock",
+      idempotencyKey: "adj-neg",
+      todayStr: TODAY,
+    });
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.code).toBe("INSUFFICIENT_STOCK");
+    }
+  });
+
+  it("rejects malformed or negative localStorage demo payloads", () => {
+    expect(parseDemoStatePayload([{ id: "1", currentStock: -5 }], [])).toBeNull();
+    expect(parseDemoStatePayload("not-an-array", [])).toBeNull();
+  });
+});
