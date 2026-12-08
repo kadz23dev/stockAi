@@ -4,8 +4,12 @@ import {
   applyStockOperation,
   computeDashboardMetrics,
   computeIntelligenceReport,
+  createProductRecord,
+  escapeCsvCell,
   getExpiryStatus,
   getStockStatus,
+  productsToCsv,
+  updateProductRecord,
 } from "@/domain/inventory/calculations";
 import { parseDemoStatePayload } from "@/lib/demo/storage";
 import { productInputSchema } from "@/lib/validation/schemas";
@@ -330,5 +334,67 @@ describe("Additional validation & storage hardening", () => {
   it("rejects malformed or negative localStorage demo payloads", () => {
     expect(parseDemoStatePayload([{ id: "1", currentStock: -5 }], [])).toBeNull();
     expect(parseDemoStatePayload("not-an-array", [])).toBeNull();
+  });
+
+  it("creates and updates products while enforcing unique SKUs", () => {
+    const created = createProductRecord([], [], {
+      name: "Oat Milk 1L",
+      sku: "DAIRY-099",
+      category: "Dairy",
+      unit: "bottle",
+      sellingPrice: 140,
+      purchaseCost: 95,
+      currentStock: 10,
+      reorderThreshold: 4,
+      expiryDate: "2026-12-30",
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    expect(created.operations).toHaveLength(1);
+
+    const dup = createProductRecord(created.products, created.operations, {
+      name: "Duplicate SKU",
+      sku: "dairy-099",
+      category: "Dairy",
+      unit: "bottle",
+      sellingPrice: 100,
+      purchaseCost: 80,
+      currentStock: 5,
+      reorderThreshold: 2,
+      expiryDate: null,
+    });
+    expect(dup.ok).toBe(false);
+
+    const updated = updateProductRecord(
+      created.products,
+      created.operations,
+      created.product.id,
+      {
+        name: "Oat Milk 1L",
+        sku: "DAIRY-099",
+        category: "Dairy",
+        unit: "bottle",
+        sellingPrice: 145,
+        purchaseCost: 95,
+        currentStock: 12,
+        reorderThreshold: 4,
+        expiryDate: "2026-12-30",
+      }
+    );
+    expect(updated.ok).toBe(true);
+    if (updated.ok) {
+      expect(updated.products[0].currentStock).toBe(12);
+      expect(updated.operations).toHaveLength(2);
+    }
+  });
+
+  it("neutralizes spreadsheet formula injection in CSV exports", () => {
+    expect(escapeCsvCell("=CMD('calc')")).toBe("'=CMD('calc')");
+    expect(escapeCsvCell("+SUM(A1:A2)")).toBe("'+SUM(A1:A2)");
+    expect(escapeCsvCell("-1+1")).toBe("'-1+1");
+    expect(escapeCsvCell("@evil")).toBe("'@evil");
+
+    const csv = productsToCsv([makeProduct({ name: '=HYPERLINK("x")' })], TODAY);
+    expect(csv).toContain("'=HYPERLINK(\"\"x\"\")");
   });
 });

@@ -49,7 +49,7 @@ npm run dev
 All checks were executed locally after the final code edit:
 - `npm run typecheck` (`tsc --noEmit`): **PASSED** (0 errors)
 - `npm run lint` (`next lint`): **PASSED** (0 warnings or errors)
-- `npm test` (`vitest run`): **PASSED** (18/18 tests in `tests/unit/inventory.test.ts` — note: updated count verified below)
+- `npm test` (`vitest run`): **PASSED** (20/20 tests in `tests/unit/inventory.test.ts`, including product CRUD, SKU uniqueness, unit precision, stock operations, idempotency, overstock threshold, malformed storage rejection, and CSV formula-injection escaping)
 - `npm run build` (`next build`): **PASSED** (all routes built cleanly)
 - `npm audit`: Executed and reported in the final audit summary.
 

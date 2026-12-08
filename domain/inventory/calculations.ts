@@ -8,7 +8,11 @@ import type {
   StockOperationType,
   StockStatus,
 } from "@/domain/types";
-import { hasValidPrecision, isDiscreteUnit } from "@/lib/validation/schemas";
+import {
+  hasValidPrecision,
+  isDiscreteUnit,
+  type ProductInput,
+} from "@/lib/validation/schemas";
 
 export function getLocalDateString(date: Date = new Date()): string {
   const year = date.getFullYear();
@@ -360,4 +364,218 @@ export function computeIntelligenceReport(
     hasSufficientSalesData,
     salesDataMessage,
   };
+}
+
+export type ProductMutationResult =
+  | {
+      ok: true;
+      products: Product[];
+      operations: StockOperation[];
+      product: Product;
+    }
+  | {
+      ok: false;
+      code: "DUPLICATE_SKU" | "PRODUCT_NOT_FOUND";
+      message: string;
+      fieldErrors?: Record<string, string>;
+    };
+
+export function createProductRecord(
+  products: Product[],
+  operations: StockOperation[],
+  input: ProductInput,
+  nowIso: string = new Date().toISOString()
+): ProductMutationResult {
+  const duplicateSku = products.some(
+    (p) => p.sku.toLowerCase() === input.sku.toLowerCase()
+  );
+  if (duplicateSku) {
+    return {
+      ok: false,
+      code: "DUPLICATE_SKU",
+      message: `SKU "${input.sku}" already exists.`,
+      fieldErrors: { sku: "SKU must be unique within the store." },
+    };
+  }
+
+  const newProduct: Product = {
+    id: `prod_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    ...input,
+    expiryDate: input.expiryDate ?? null,
+    updatedAt: nowIso,
+  };
+
+  let nextOperations = operations;
+  if (newProduct.currentStock > 0) {
+    const openingOp: StockOperation = {
+      id: `op_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      productId: newProduct.id,
+      productName: newProduct.name,
+      productSku: newProduct.sku,
+      unit: newProduct.unit,
+      type: "add",
+      quantityDelta: newProduct.currentStock,
+      previousStock: 0,
+      newStock: newProduct.currentStock,
+      reason: "Opening stock on product creation",
+      idempotencyKey: `opening_${newProduct.id}`,
+      createdAt: nowIso,
+    };
+    nextOperations = [openingOp, ...operations];
+  }
+
+  return {
+    ok: true,
+    products: [newProduct, ...products],
+    operations: nextOperations,
+    product: newProduct,
+  };
+}
+
+export function updateProductRecord(
+  products: Product[],
+  operations: StockOperation[],
+  id: string,
+  input: ProductInput,
+  nowIso: string = new Date().toISOString()
+): ProductMutationResult {
+  const index = products.findIndex((p) => p.id === id);
+  if (index === -1) {
+    return {
+      ok: false,
+      code: "PRODUCT_NOT_FOUND",
+      message: "Product not found.",
+    };
+  }
+
+  const duplicateSku = products.some(
+    (p) => p.id !== id && p.sku.toLowerCase() === input.sku.toLowerCase()
+  );
+  if (duplicateSku) {
+    return {
+      ok: false,
+      code: "DUPLICATE_SKU",
+      message: `SKU "${input.sku}" is already used by another product.`,
+      fieldErrors: { sku: "SKU must be unique within the store." },
+    };
+  }
+
+  const previous = products[index];
+  const updated: Product = {
+    ...previous,
+    ...input,
+    expiryDate: input.expiryDate ?? null,
+    updatedAt: nowIso,
+  };
+
+  const nextProducts = [...products];
+  nextProducts[index] = updated;
+
+  let nextOperations = operations;
+  const stockDiff =
+    Math.round((updated.currentStock - previous.currentStock) * 1000) / 1000;
+  if (stockDiff !== 0) {
+    const op: StockOperation = {
+      id: `op_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      productId: updated.id,
+      productName: updated.name,
+      productSku: updated.sku,
+      unit: updated.unit,
+      type: "adjust",
+      quantityDelta: stockDiff,
+      previousStock: previous.currentStock,
+      newStock: updated.currentStock,
+      reason: "Stock updated via Edit Product",
+      idempotencyKey: `edit_${updated.id}_${nowIso}`,
+      createdAt: nowIso,
+    };
+    nextOperations = [op, ...operations];
+  }
+
+  return {
+    ok: true,
+    products: nextProducts,
+    operations: nextOperations,
+    product: updated,
+  };
+}
+
+/**
+ * Escapes CSV cells against RFC 4180 quoting and spreadsheet formula injection.
+ */
+export function escapeCsvCell(value: string | number | null | undefined): string {
+  const raw = value === null || value === undefined ? "" : String(value);
+  const neutralized = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  if (/[",\n\r]/.test(neutralized)) {
+    return `"${neutralized.replace(/"/g, '""')}"`;
+  }
+  return neutralized;
+}
+
+export function productsToCsv(products: Product[], todayStr: string): string {
+  const header = [
+    "SKU",
+    "Name",
+    "Category",
+    "Unit",
+    "Current Stock",
+    "Reorder Threshold",
+    "Stock Status",
+    "Purchase Cost",
+    "Selling Price",
+    "Expiry Date",
+    "Expiry Status",
+  ].join(",");
+
+  const rows = products.map((p) =>
+    [
+      p.sku,
+      p.name,
+      p.category,
+      p.unit,
+      p.currentStock,
+      p.reorderThreshold,
+      getStockStatus(p),
+      p.purchaseCost.toFixed(2),
+      p.sellingPrice.toFixed(2),
+      p.expiryDate ?? "",
+      getExpiryStatus(p.expiryDate, todayStr),
+    ]
+      .map(escapeCsvCell)
+      .join(",")
+  );
+
+  return [header, ...rows].join("\n");
+}
+
+export function operationsToCsv(operations: StockOperation[]): string {
+  const header = [
+    "Timestamp",
+    "SKU",
+    "Product",
+    "Type",
+    "Delta",
+    "Unit",
+    "Previous Stock",
+    "New Stock",
+    "Reason",
+  ].join(",");
+
+  const rows = operations.map((op) =>
+    [
+      op.createdAt,
+      op.productSku,
+      op.productName,
+      op.type,
+      op.quantityDelta,
+      op.unit,
+      op.previousStock,
+      op.newStock,
+      op.reason,
+    ]
+      .map(escapeCsvCell)
+      .join(",")
+  );
+
+  return [header, ...rows].join("\n");
 }

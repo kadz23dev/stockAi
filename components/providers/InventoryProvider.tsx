@@ -2,7 +2,11 @@
 
 import React, { createContext, useContext, useEffect, useState } from "react";
 import type { Product, StockOperation, StockOperationType } from "@/domain/types";
-import { applyStockOperation } from "@/domain/inventory/calculations";
+import {
+  applyStockOperation,
+  createProductRecord,
+  updateProductRecord,
+} from "@/domain/inventory/calculations";
 import {
   loadDemoState,
   resetDemoState,
@@ -37,6 +41,17 @@ interface InventoryContextValue {
 
 const InventoryContext = createContext<InventoryContextValue | null>(null);
 
+function extractFieldErrors(
+  issues: Array<{ path: (string | number)[]; message: string }>
+): Record<string, string> {
+  const fieldErrors: Record<string, string> = {};
+  for (const issue of issues) {
+    const key = String(issue.path[0] ?? "form");
+    if (!fieldErrors[key]) fieldErrors[key] = issue.message;
+  }
+  return fieldErrors;
+}
+
 export function InventoryProvider({ children }: { children: React.ReactNode }) {
   const [products, setProducts] = useState<Product[]>([]);
   const [operations, setOperations] = useState<StockOperation[]>([]);
@@ -58,128 +73,39 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
   const addProduct = (raw: unknown): ActionResult => {
     const parsed = productInputSchema.safeParse(raw);
     if (!parsed.success) {
-      const fieldErrors: Record<string, string> = {};
-      for (const issue of parsed.error.issues) {
-        const key = String(issue.path[0] ?? "form");
-        if (!fieldErrors[key]) fieldErrors[key] = issue.message;
-      }
       return {
         ok: false,
         message: "Please fix the highlighted fields.",
-        fieldErrors,
+        fieldErrors: extractFieldErrors(parsed.error.issues),
       };
     }
 
-    const duplicateSku = products.some(
-      (p) => p.sku.toLowerCase() === parsed.data.sku.toLowerCase()
-    );
-    if (duplicateSku) {
-      return {
-        ok: false,
-        message: `SKU "${parsed.data.sku}" already exists.`,
-        fieldErrors: { sku: "SKU must be unique within the store." },
-      };
+    const res = createProductRecord(products, operations, parsed.data);
+    if (!res.ok) {
+      return { ok: false, message: res.message, fieldErrors: res.fieldErrors };
     }
 
-    const now = new Date().toISOString();
-    const newProduct: Product = {
-      id: `prod_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-      ...parsed.data,
-      expiryDate: parsed.data.expiryDate ?? null,
-      updatedAt: now,
-    };
-
-    const nextProducts = [newProduct, ...products];
-    let nextOperations = operations;
-    if (newProduct.currentStock > 0) {
-      const op: StockOperation = {
-        id: `op_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-        productId: newProduct.id,
-        productName: newProduct.name,
-        productSku: newProduct.sku,
-        unit: newProduct.unit,
-        type: "add",
-        quantityDelta: newProduct.currentStock,
-        previousStock: 0,
-        newStock: newProduct.currentStock,
-        reason: "Opening stock on product creation",
-        idempotencyKey: `opening_${newProduct.id}`,
-        createdAt: now,
-      };
-      nextOperations = [op, ...operations];
-    }
-
-    persist(nextProducts, nextOperations);
-    return { ok: true, message: `Added "${newProduct.name}" to inventory.` };
+    persist(res.products, res.operations);
+    return { ok: true, message: `Added "${res.product.name}" to inventory.` };
   };
 
   const updateProduct = (id: string, raw: unknown): ActionResult => {
     const parsed = productInputSchema.safeParse(raw);
     if (!parsed.success) {
-      const fieldErrors: Record<string, string> = {};
-      for (const issue of parsed.error.issues) {
-        const key = String(issue.path[0] ?? "form");
-        if (!fieldErrors[key]) fieldErrors[key] = issue.message;
-      }
       return {
         ok: false,
         message: "Please fix the highlighted fields.",
-        fieldErrors,
+        fieldErrors: extractFieldErrors(parsed.error.issues),
       };
     }
 
-    const index = products.findIndex((p) => p.id === id);
-    if (index === -1) {
-      return { ok: false, message: "Product not found." };
+    const res = updateProductRecord(products, operations, id, parsed.data);
+    if (!res.ok) {
+      return { ok: false, message: res.message, fieldErrors: res.fieldErrors };
     }
 
-    const duplicateSku = products.some(
-      (p) =>
-        p.id !== id && p.sku.toLowerCase() === parsed.data.sku.toLowerCase()
-    );
-    if (duplicateSku) {
-      return {
-        ok: false,
-        message: `SKU "${parsed.data.sku}" is already used by another product.`,
-        fieldErrors: { sku: "SKU must be unique within the store." },
-      };
-    }
-
-    const previous = products[index];
-    const now = new Date().toISOString();
-    const updated: Product = {
-      ...previous,
-      ...parsed.data,
-      expiryDate: parsed.data.expiryDate ?? null,
-      updatedAt: now,
-    };
-
-    const nextProducts = [...products];
-    nextProducts[index] = updated;
-
-    let nextOperations = operations;
-    const stockDiff =
-      Math.round((updated.currentStock - previous.currentStock) * 1000) / 1000;
-    if (stockDiff !== 0) {
-      const op: StockOperation = {
-        id: `op_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-        productId: updated.id,
-        productName: updated.name,
-        productSku: updated.sku,
-        unit: updated.unit,
-        type: "adjust",
-        quantityDelta: stockDiff,
-        previousStock: previous.currentStock,
-        newStock: updated.currentStock,
-        reason: "Stock updated via Edit Product",
-        idempotencyKey: `edit_${updated.id}_${now}`,
-        createdAt: now,
-      };
-      nextOperations = [op, ...operations];
-    }
-
-    persist(nextProducts, nextOperations);
-    return { ok: true, message: `Updated "${updated.name}".` };
+    persist(res.products, res.operations);
+    return { ok: true, message: `Updated "${res.product.name}".` };
   };
 
   const runStockOperation = (raw: {
@@ -191,15 +117,10 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
   }): ActionResult => {
     const parsed = stockOperationInputSchema.safeParse(raw);
     if (!parsed.success) {
-      const fieldErrors: Record<string, string> = {};
-      for (const issue of parsed.error.issues) {
-        const key = String(issue.path[0] ?? "form");
-        if (!fieldErrors[key]) fieldErrors[key] = issue.message;
-      }
       return {
         ok: false,
         message: "Please fix the highlighted fields.",
-        fieldErrors,
+        fieldErrors: extractFieldErrors(parsed.error.issues),
       };
     }
 
@@ -211,7 +132,8 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
     if (res.duplicate) {
       return {
         ok: true,
-        message: "Duplicate submission prevented — previous operation already recorded.",
+        message:
+          "Duplicate submission prevented — previous operation already recorded.",
       };
     }
 

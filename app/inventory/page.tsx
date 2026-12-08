@@ -1,12 +1,13 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { Plus, Search, Pencil, PackageOpen, Eye } from "lucide-react";
+import { Plus, Search, Pencil, PackageOpen, Eye, Download } from "lucide-react";
 import type { Product, StockStatus } from "@/domain/types";
 import {
   getExpiryStatus,
   getLocalDateString,
   getStockStatus,
+  productsToCsv,
 } from "@/domain/inventory/calculations";
 import { useInventory } from "@/components/providers/InventoryProvider";
 import {
@@ -51,6 +52,17 @@ export default function InventoryPage() {
     setModalOpen(true);
   };
 
+  const handleExportCsv = () => {
+    const csv = productsToCsv(filteredProducts, todayStr);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `stockmind-inventory-${todayStr}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   if (!isHydrated) {
     return (
       <div className="space-y-4" aria-busy="true" aria-label="Loading inventory">
@@ -71,14 +83,25 @@ export default function InventoryPage() {
             Track products, pricing, reorder thresholds, and expiry dates.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={openAdd}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg bg-blue-700 text-white hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-        >
-          <Plus className="w-4 h-4" aria-hidden="true" />
-          Add Product
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={filteredProducts.length === 0}
+            className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 text-sm font-medium rounded-lg border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+          >
+            <Download className="w-4 h-4" aria-hidden="true" />
+            Export CSV
+          </button>
+          <button
+            type="button"
+            onClick={openAdd}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg bg-blue-700 text-white hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+          >
+            <Plus className="w-4 h-4" aria-hidden="true" />
+            Add Product
+          </button>
+        </div>
       </div>
 
       {bannerMessage && (
