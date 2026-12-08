@@ -30,7 +30,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [resetNotice, setResetNotice] = useState(false);
-  const { resetDemo } = useInventory();
+  const { resetDemo, session, isFirebaseReady, signOut } = useInventory();
 
   const handleReset = () => {
     resetDemo();
@@ -94,12 +94,29 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="flex items-start gap-2 text-xs text-slate-600">
             <Store className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
             <div>
-              <p className="font-semibold text-slate-800">Demo Mode Active</p>
-              <p className="text-slate-600 leading-snug">
-                Synthetic data persisted in browser localStorage.
+              <p className="font-semibold text-slate-800">
+                {session
+                  ? "Firebase Synced"
+                  : isFirebaseReady
+                    ? "Demo Mode (Sign In Available)"
+                    : "Demo Mode Active"}
+              </p>
+              <p className="text-slate-600 leading-snug truncate max-w-[170px]">
+                {session
+                  ? session.email
+                  : "Synthetic data in browser localStorage."}
               </p>
             </div>
           </div>
+          {session && (
+            <button
+              type="button"
+              onClick={signOut}
+              className="w-full inline-flex items-center justify-center gap-2 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-100"
+            >
+              Sign Out
+            </button>
+          )}
           <button
             type="button"
             onClick={handleReset}
@@ -192,7 +209,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="flex-1 md:pl-64 flex flex-col min-w-0">
         <div className="bg-amber-50 border-b border-amber-200 px-4 sm:px-6 py-2 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2">
           <span>
-            <strong>Synthetic Demo Mode:</strong> Sample grocery data is stored locally in your browser. No Supabase credentials are configured.
+            {session ? (
+              <>
+                <strong>Firebase Connected ({session.email}):</strong> Inventory synced to Firebase Realtime Database.
+              </>
+            ) : (
+              <>
+                <strong>Synthetic Demo Mode:</strong> Sample grocery data is stored locally in your browser.
+              </>
+            )}
           </span>
           <span className="text-amber-800">Currency: INR (₹)</span>
         </div>

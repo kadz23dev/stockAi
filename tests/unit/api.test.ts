@@ -8,7 +8,7 @@ describe("API Route Handlers", () => {
     const body = await res.json();
     expect(body.status).toBe("ok");
     expect(body.service).toBe("stockmind-ai");
-    expect(body.mode).toBe("demo");
+    expect(["demo", "firebase"]).toContain(body.mode);
     expect(typeof body.timestamp).toBe("string");
   });
 });

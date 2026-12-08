@@ -3,15 +3,14 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Lock, ArrowRight, Info } from "lucide-react";
-
-const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
-const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
-const IS_SUPABASE_CONFIGURED =
-  SUPABASE_URL.trim().length > 0 && SUPABASE_ANON_KEY.trim().length > 0;
+import { Lock, ArrowRight, Info, CheckCircle2 } from "lucide-react";
+import { firebaseAuthRequest } from "@/lib/firebase/client";
+import { useInventory } from "@/components/providers/InventoryProvider";
 
 export default function LoginPage() {
   const router = useRouter();
+  const { session, isFirebaseReady, signInSuccess, signOut } = useInventory();
+
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -23,60 +22,35 @@ export default function LoginPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!IS_SUPABASE_CONFIGURED) return;
+    if (!isFirebaseReady) return;
 
     setFeedback(null);
-    if (!email.trim() || password.length < 8) {
+    if (!email.trim() || password.length < 6) {
       setFeedback({
         ok: false,
-        message: "Enter a valid email address and a password of at least 8 characters.",
+        message: "Enter a valid email address and a password of at least 6 characters.",
       });
       return;
     }
 
     setLoading(true);
-    try {
-      const endpoint =
-        mode === "signin"
-          ? `${SUPABASE_URL}/auth/v1/token?grant_type=password`
-          : `${SUPABASE_URL}/auth/v1/signup`;
-
-      const res = await fetch(endpoint, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          apikey: SUPABASE_ANON_KEY,
-        },
-        body: JSON.stringify({ email: email.trim(), password }),
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        setFeedback({
-          ok: false,
-          message: data?.error_description || data?.msg || "Authentication failed.",
-        });
-        return;
-      }
-
-      setFeedback({
-        ok: true,
-        message:
-          mode === "signup"
-            ? "Account created. Check your email if confirmation is enabled."
-            : "Signed in successfully. Redirecting...",
-      });
-      if (mode === "signin") {
-        router.push("/");
-      }
-    } catch {
-      setFeedback({
-        ok: false,
-        message: "Unable to reach authentication service. Try again.",
-      });
-    } finally {
+    const res = await firebaseAuthRequest(mode, email, password);
+    if (!res.ok) {
+      setFeedback({ ok: false, message: res.message });
       setLoading(false);
+      return;
     }
+
+    await signInSuccess(res.session);
+    setFeedback({
+      ok: true,
+      message:
+        mode === "signup"
+          ? "Account created & synced to Firebase. Redirecting..."
+          : "Signed in & synced to Firebase. Redirecting...",
+    });
+    setLoading(false);
+    router.push("/");
   };
 
   return (
@@ -85,17 +59,42 @@ export default function LoginPage() {
         <div className="space-y-1">
           <div className="inline-flex items-center gap-2 text-blue-700 text-xs font-semibold uppercase tracking-wider">
             <Lock className="w-4 h-4" aria-hidden="true" />
-            Store Access
+            Firebase Store Access
           </div>
           <h1 className="text-2xl font-bold text-slate-900">
-            {mode === "signin" ? "Sign In" : "Create Account"}
+            {session ? "Account Connected" : mode === "signin" ? "Sign In" : "Create Account"}
           </h1>
           <p className="text-sm text-slate-600">
-            Access your StockMind AI grocery store workspace.
+            Sync your StockMind AI store inventory with Firebase Auth &amp; Realtime Database.
           </p>
         </div>
 
-        {!IS_SUPABASE_CONFIGURED ? (
+        {session ? (
+          <div className="space-y-4">
+            <div className="p-4 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-950 space-y-1">
+              <div className="flex items-center gap-2 font-semibold">
+                <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                Signed in as {session.email}
+              </div>
+              <p>Inventory changes are syncing to your Firebase Realtime Database store.</p>
+            </div>
+            <div className="flex gap-3">
+              <Link
+                href="/"
+                className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-4 text-sm font-semibold rounded-lg bg-blue-700 text-white hover:bg-blue-800"
+              >
+                Open Dashboard
+              </Link>
+              <button
+                type="button"
+                onClick={signOut}
+                className="py-2.5 px-4 text-sm font-medium rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+              >
+                Sign Out
+              </button>
+            </div>
+          </div>
+        ) : !isFirebaseReady ? (
           <div className="space-y-4">
             <div
               role="status"
@@ -103,13 +102,12 @@ export default function LoginPage() {
             >
               <div className="flex items-center gap-2 font-semibold">
                 <Info className="w-4 h-4 shrink-0" aria-hidden="true" />
-                Demo Mode Active — Authentication Disabled
+                Demo Mode Active — Firebase Env Vars Not Set
               </div>
               <p>
-                Real authentication is not enabled in this deployment because{" "}
-                <code className="font-mono">NEXT_PUBLIC_SUPABASE_URL</code> and{" "}
-                <code className="font-mono">NEXT_PUBLIC_SUPABASE_ANON_KEY</code>{" "}
-                are not configured. StockMind AI does not simulate fake logins.
+                Configure <code className="font-mono">NEXT_PUBLIC_FIREBASE_API_KEY</code> and{" "}
+                <code className="font-mono">NEXT_PUBLIC_FIREBASE_DATABASE_URL</code> in Vercel
+                Environment Variables to enable live Firebase sign-in.
               </p>
             </div>
 
@@ -197,7 +195,7 @@ export default function LoginPage() {
                   htmlFor="auth-password"
                   className="block text-xs font-semibold text-slate-700 mb-1"
                 >
-                  Password (min 8 characters) *
+                  Password (min 6 characters) *
                 </label>
                 <input
                   id="auth-password"
@@ -216,7 +214,7 @@ export default function LoginPage() {
                 className="w-full py-2.5 px-4 text-sm font-semibold rounded-lg bg-blue-700 text-white hover:bg-blue-800 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
               >
                 {loading
-                  ? "Submitting..."
+                  ? "Connecting to Firebase..."
                   : mode === "signin"
                     ? "Sign In"
                     : "Create Account"}

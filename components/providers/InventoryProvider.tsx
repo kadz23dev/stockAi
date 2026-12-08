@@ -21,6 +21,14 @@ import {
   saveDemoState,
 } from "@/lib/demo/storage";
 import {
+  isFirebaseConfigured,
+  loadFirebaseSession,
+  loadFirebaseStoreState,
+  saveFirebaseSession,
+  saveFirebaseStoreState,
+  type FirebaseSession,
+} from "@/lib/firebase/client";
+import {
   productInputSchema,
   purchaseOrderInputSchema,
   stockOperationInputSchema,
@@ -37,6 +45,10 @@ interface InventoryContextValue {
   operations: StockOperation[];
   purchaseOrders: PurchaseOrder[];
   isHydrated: boolean;
+  session: FirebaseSession | null;
+  isFirebaseReady: boolean;
+  signInSuccess: (session: FirebaseSession) => Promise<void>;
+  signOut: () => void;
   addProduct: (raw: unknown) => ActionResult;
   updateProduct: (id: string, raw: unknown) => ActionResult;
   runStockOperation: (raw: {
@@ -72,15 +84,38 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
   const [products, setProducts] = useState<Product[]>([]);
   const [operations, setOperations] = useState<StockOperation[]>([]);
   const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrder[]>([]);
+  const [session, setSession] = useState<FirebaseSession | null>(null);
   const [isHydrated, setIsHydrated] = useState(false);
+  const isFirebaseReady = isFirebaseConfigured();
 
   useEffect(() => {
-    const loaded = loadDemoState();
-    setProducts(loaded.products);
-    setOperations(loaded.operations);
-    setPurchaseOrders(loaded.purchaseOrders);
-    setIsHydrated(true);
-  }, []);
+    let active = true;
+    async function init() {
+      const savedSession = isFirebaseReady ? loadFirebaseSession() : null;
+      if (savedSession) {
+        if (active) setSession(savedSession);
+        const remote = await loadFirebaseStoreState(savedSession);
+        if (remote && active) {
+          setProducts(remote.products);
+          setOperations(remote.operations);
+          setPurchaseOrders(remote.purchaseOrders);
+          setIsHydrated(true);
+          return;
+        }
+      }
+      const loaded = loadDemoState();
+      if (active) {
+        setProducts(loaded.products);
+        setOperations(loaded.operations);
+        setPurchaseOrders(loaded.purchaseOrders);
+        setIsHydrated(true);
+      }
+    }
+    init();
+    return () => {
+      active = false;
+    };
+  }, [isFirebaseReady]);
 
   const persist = (
     nextProducts: Product[],
@@ -90,11 +125,41 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
     setProducts(nextProducts);
     setOperations(nextOperations);
     setPurchaseOrders(nextOrders);
-    saveDemoState({
+    const nextState = {
       products: nextProducts,
       operations: nextOperations,
       purchaseOrders: nextOrders,
-    });
+    };
+    if (session) {
+      void saveFirebaseStoreState(session, nextState);
+    } else {
+      saveDemoState(nextState);
+    }
+  };
+
+  const signInSuccess = async (newSession: FirebaseSession) => {
+    setSession(newSession);
+    const remote = await loadFirebaseStoreState(newSession);
+    if (remote) {
+      setProducts(remote.products);
+      setOperations(remote.operations);
+      setPurchaseOrders(remote.purchaseOrders);
+    } else {
+      await saveFirebaseStoreState(newSession, {
+        products,
+        operations,
+        purchaseOrders,
+      });
+    }
+  };
+
+  const signOut = () => {
+    saveFirebaseSession(null);
+    setSession(null);
+    const loaded = loadDemoState();
+    setProducts(loaded.products);
+    setOperations(loaded.operations);
+    setPurchaseOrders(loaded.purchaseOrders);
   };
 
   const addProduct = (raw: unknown): ActionResult => {
@@ -257,6 +322,9 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
     setProducts(fresh.products);
     setOperations(fresh.operations);
     setPurchaseOrders(fresh.purchaseOrders);
+    if (session) {
+      void saveFirebaseStoreState(session, fresh);
+    }
   };
 
   return (
@@ -266,6 +334,10 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
         operations,
         purchaseOrders,
         isHydrated,
+        session,
+        isFirebaseReady,
+        signInSuccess,
+        signOut,
         addProduct,
         updateProduct,
         runStockOperation,
